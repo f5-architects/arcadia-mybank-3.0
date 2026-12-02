@@ -4,7 +4,7 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Arcadia Finance – Smart Banking for the Future</title>
-  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"/>
+  <link class="fav-icon" rel="icon" type="image/svg+xml" href="/assets/favicon.svg"/>
   <link rel="stylesheet" href="/css/variables.css"/>
   <link rel="stylesheet" href="/css/styles.css"/>
 </head>
@@ -62,25 +62,56 @@
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:24px">
           <img src="/assets/logo.svg" width="42" height="42" alt=""/>
           <div>
-            <div class="login-title" style="margin-bottom:0">Welcome back</div>
-            <div class="login-subtitle" style="margin-bottom:0">Sign in to Arcadia Finance</div>
+            <!-- Added form-title and form-subtitle IDs for dynamic toggle -->
+            <div id="form-title" class="login-title" style="margin-bottom:0">Welcome back</div>
+            <div id="form-subtitle" class="login-subtitle" style="margin-bottom:0">Sign in to Arcadia Finance</div>
           </div>
         </div>
         <form id="login-form" autocomplete="on">
           <div class="form-group">
             <label class="form-label" for="username">Username</label>
-            <input class="form-input" id="username" name="username" type="text" placeholder="Enter your username" autocomplete="username"/>
+            <input class="form-input" id="username" name="username" type="text" placeholder="Enter your username" autocomplete="username" required/>
           </div>
-          <div class="form-group">
+
+          <!-- START: Signup-only fields (hidden by default, utilizes built-in style variables) -->
+          <div id="signup-fields" class="hidden">
+            <div class="form-group" style="margin-top:12px">
+              <label class="form-label" for="first_name">First Name</label>
+              <input class="form-input" id="first_name" name="first_name" type="text" placeholder="Enter your first name"/>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="last_name">Last Name</label>
+              <input class="form-input" id="last_name" name="last_name" type="text" placeholder="Enter your last name"/>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="email">Email Address</label>
+              <input class="form-input" id="email" name="email" type="email" placeholder="Enter your email address"/>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="phone">Phone Number</label>
+              <input class="form-input" id="phone" name="phone" type="tel" placeholder="Enter your phone number"/>
+            </div>
+          </div>
+          <!-- END: Signup-only fields -->
+
+          <div class="form-group" style="margin-top:12px">
             <label class="form-label" for="password">Password</label>
-            <input class="form-input" id="password" name="password" type="password" placeholder="Enter your password" autocomplete="current-password"/>
+            <input class="form-input" id="password" name="password" type="password" placeholder="Enter your password" autocomplete="current-password" required/>
           </div>
           <div id="login-error" class="hidden" style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:8px;padding:10px 14px;font-size:0.85rem;color:var(--status-error);margin-bottom:16px"></div>
+
           <button type="submit" class="btn btn-primary btn-full">
             <span id="login-btn-text">Sign In</span>
             <span id="login-btn-spinner" class="spinner hidden"></span>
           </button>
         </form>
+
+        <!-- Dynamic Toggle Link -->
+        <div class="toggle-container" style="font-size:0.85rem; text-align:center; margin-top:16px;">
+          <span id="toggle-mode-text">Don't have an account? </span>
+          <a href="#" id="toggle-mode-link" style="color:var(--f5-cyber-coral); text-decoration:none; font-weight:600;">Create one</a>
+        </div>
+
         <div class="divider"></div>
         <div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:10px;text-align:center">Demo accounts – click to fill</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
@@ -111,22 +142,6 @@
   </div>
 </section>
 
-<section class="section" id="features" style="background:var(--bg-primary)">
-  <div class="container">
-    <div style="text-align:center;margin-bottom:var(--space-2xl)">
-      <div class="hero-eyebrow" style="justify-content:center;margin-bottom:16px">Platform Features</div>
-      <h2>Everything to <span class="gradient-text">manage your wealth</span></h2>
-    </div>
-    <div class="features-grid">
-      <div class="feature-card"><div class="feature-icon" style="font-size:1.5rem">&#128179;</div><div class="feature-title">Multi-Account</div><div class="feature-desc">Checking, savings, and investment in one dashboard with real-time balances.</div></div>
-      <div class="feature-card"><div class="feature-icon" style="font-size:1.5rem">&#128176;</div><div class="feature-title">Instant Transfers</div><div class="feature-desc">Send money to any Arcadia account instantly with full transfer history.</div></div>
-      <div class="feature-card"><div class="feature-icon" style="font-size:1.5rem">&#129302;</div><div class="feature-title">AI Assistant</div><div class="feature-desc">Chat with Aria for personalized advice and instant account support.</div></div>
-      <div class="feature-card"><div class="feature-icon" style="font-size:1.5rem">&#128200;</div><div class="feature-title">Portfolio Analytics</div><div class="feature-desc">Visual charts to understand your financial health and performance.</div></div>
-      <div class="feature-card"><div class="feature-icon" style="font-size:1.5rem">&#128274;</div><div class="feature-title">Bank-Grade Security</div><div class="feature-desc">Enterprise encryption protects your assets 24/7.</div></div>
-      <div class="feature-card"><div class="feature-icon" style="font-size:1.5rem">&#128202;</div><div class="feature-title">Wealth Insights</div><div class="feature-desc">Recommendations tailored to your financial profile.</div></div>
-    </div>
-  </div>
-</section>
 <section class="section" id="about" style="background:var(--bg-base)">
   <div class="container">
     <div style="background:var(--grad-card);border:1px solid var(--border-accent);border-radius:var(--radius-xl);padding:var(--space-2xl);text-align:center">
