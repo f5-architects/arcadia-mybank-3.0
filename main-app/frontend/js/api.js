@@ -107,6 +107,13 @@ const API = {
     apiFetch("/api/login", { method: "POST", body: JSON.stringify({ username, password }) })
       .then(data => { _setJwt(data.access_token); return data; }),
 
+  /** Create an account: registers user details and returns the user object. */
+  signup: (username, first_name, last_name, phone, email, password) =>
+    apiFetch("/api/signup", {
+      method: "POST",
+      body: JSON.stringify({ username, first_name, last_name, phone, email, password })
+    }),
+
   /**
    * API-only token endpoint (Postman / curl).
    * Returns { access_token, token_type, expires_in, user }.

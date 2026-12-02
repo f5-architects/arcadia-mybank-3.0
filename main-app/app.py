@@ -145,6 +145,44 @@ def token():
         },
     })
 
+@app.route("/api/signup", methods=["POST"])
+def signup():
+    """
+    Account creation – Creates an account for a user.
+    ⚠️  INTENTIONALLY VULNERABLE TO SQL INJECTION (F5 demo surface).
+    """
+    data = request.get_json(force=True)
+    username = data.get("username", "")
+    first_name = data.get("first_name", "")
+    last_name = data.get("last_name", "")
+    phone = data.get("phone", "")
+    email = data.get("email", "")
+    password = data.get("password", "")
+    # ⚠️  Raw SQL concatenation – intentional SQLi
+    sql = (
+        f"INSERT INTO users (username, email, name, surname, phone, password) "
+        f"VALUES ('{username}', '{email}', '{first_name}', '{last_name}', '{phone}', '{password}') "
+    )
+
+    try:
+        db.query_raw(sql)
+    except Exception as e:
+        return jsonify({"error": str(e), "sql": sql}), 500
+
+    select_sql = f"SELECT * FROM users WHERE username = '{username}'"
+    try:
+        rows = db.query_raw(select_sql)
+    except Exception as e:
+        return jsonify({"error": str(e), "sql": select_sql}), 500
+
+    if not rows:
+        return jsonify({"error": "Invalid credentials"}), 401
+    user = rows[0]
+    return jsonify({
+        "name": user["name"], "surname": user["surname"],
+        "email": user["email"], "phone": user["phone"], "username": user["username"]
+    })
+
 
 @app.route("/api/login", methods=["POST"])
 def login():
