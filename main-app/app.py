@@ -6,6 +6,7 @@ Serves the frontend and all API routes except money transfers (proxied to transf
 
 import os
 import json
+import random
 import datetime
 import functools
 import requests as http_requests
@@ -28,6 +29,7 @@ FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "frontend")
 JWT_SECRET = os.environ.get("JWT_SECRET", "arcadia-jwt-secret-2026")
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRY_HOURS = 8
+MAX_INITIAL_BALANCE_CENTS = 100000  # new accounts start with at most 1000.00 EUR
 
 app = Flask(__name__, static_folder=FRONTEND_DIR, static_url_path="")
 app.secret_key = os.environ.get("SECRET_KEY", "arcadia-super-secret-2026")
@@ -145,6 +147,22 @@ def token():
         },
     })
 
+def _create_default_accounts(user_id):
+    """
+    Give a freshly registered user a checking and a savings account, each funded
+    with a random balance (0.01 – 1000.00 EUR).
+    Account numbers follow the seed format: FR76 + 01234 + user id (3 digits) + index (3 digits).
+    """
+    for index, acc_type in enumerate(("checking", "savings"), start=1):
+        account_number = f"FR7601234{int(user_id):03d}{index:03d}"
+        balance = random.randint(1, MAX_INITIAL_BALANCE_CENTS) / 100
+        db.execute(
+            "INSERT INTO accounts (user_id, account_number, type, balance, currency) "
+            "VALUES (%s, %s, %s, %s, 'EUR')",
+            (user_id, account_number, acc_type, balance),
+        )
+
+
 @app.route("/api/signup", methods=["POST"])
 def signup():
     """
@@ -178,6 +196,14 @@ def signup():
     if not rows:
         return jsonify({"error": "Invalid credentials"}), 401
     user = rows[0]
+
+    # Welcome accounts: one checking + one savings with a random starting balance
+    try:
+        _create_default_accounts(user["id"])
+    except Exception as e:
+        # The user already exists at this point, so don't fail the signup – just log it.
+        app.logger.error("Could not create default accounts for user %s: %s", user["id"], e)
+
     return jsonify({
         "name": user["name"], "surname": user["surname"],
         "email": user["email"], "phone": user["phone"], "username": user["username"]
