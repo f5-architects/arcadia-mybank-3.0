@@ -6,6 +6,7 @@ Serves the frontend and all API routes except money transfers (proxied to transf
 
 import os
 import json
+import random
 import datetime
 import functools
 import requests as http_requests
@@ -28,6 +29,7 @@ FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "frontend")
 JWT_SECRET = os.environ.get("JWT_SECRET", "arcadia-jwt-secret-2026")
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRY_HOURS = 8
+MAX_INITIAL_BALANCE_CENTS = 100000  # new accounts start with at most 1000.00 EUR
 
 app = Flask(__name__, static_folder=FRONTEND_DIR, static_url_path="")
 app.secret_key = os.environ.get("SECRET_KEY", "arcadia-super-secret-2026")
@@ -143,6 +145,68 @@ def token():
             "id": user["id"], "name": user["name"], "surname": user["surname"],
             "email": user["email"], "phone": user["phone"], "username": user["username"],
         },
+    })
+
+def _create_default_accounts(user_id):
+    """
+    Give a freshly registered user a checking and a savings account, each funded
+    with a random balance (0.01 – 1000.00 EUR).
+    Account numbers follow the seed format: FR76 + 01234 + user id (3 digits) + index (3 digits).
+    """
+    for index, acc_type in enumerate(("checking", "savings"), start=1):
+        account_number = f"FR7601234{int(user_id):03d}{index:03d}"
+        balance = random.randint(1, MAX_INITIAL_BALANCE_CENTS) / 100
+        db.execute(
+            "INSERT INTO accounts (user_id, account_number, type, balance, currency) "
+            "VALUES (%s, %s, %s, %s, 'EUR')",
+            (user_id, account_number, acc_type, balance),
+        )
+
+
+@app.route("/api/signup", methods=["POST"])
+def signup():
+    """
+    Account creation – Creates an account for a user.
+    ⚠️  INTENTIONALLY VULNERABLE TO SQL INJECTION (F5 demo surface).
+    """
+    data = request.get_json(force=True)
+    username = data.get("username", "")
+    first_name = data.get("first_name", "")
+    last_name = data.get("last_name", "")
+    phone = data.get("phone", "")
+    email = data.get("email", "")
+    password = data.get("password", "")
+    # ⚠️  Raw SQL concatenation – intentional SQLi
+    sql = (
+        f"INSERT INTO users (username, email, name, surname, phone, password) "
+        f"VALUES ('{username}', '{email}', '{first_name}', '{last_name}', '{phone}', '{password}') "
+    )
+
+    try:
+        db.query_raw(sql)
+    except Exception as e:
+        return jsonify({"error": str(e), "sql": sql}), 500
+
+    select_sql = f"SELECT * FROM users WHERE username = '{username}'"
+    try:
+        rows = db.query_raw(select_sql)
+    except Exception as e:
+        return jsonify({"error": str(e), "sql": select_sql}), 500
+
+    if not rows:
+        return jsonify({"error": "Invalid credentials"}), 401
+    user = rows[0]
+
+    # Welcome accounts: one checking + one savings with a random starting balance
+    try:
+        _create_default_accounts(user["id"])
+    except Exception as e:
+        # The user already exists at this point, so don't fail the signup – just log it.
+        app.logger.error("Could not create default accounts for user %s: %s", user["id"], e)
+
+    return jsonify({
+        "name": user["name"], "surname": user["surname"],
+        "email": user["email"], "phone": user["phone"], "username": user["username"]
     })
 
 
