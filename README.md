@@ -316,6 +316,7 @@ Aria is the Arcadia Finance AI assistant, powered by the **F5 AI Gateway** (Open
 3. Under **AI Chatbot — F5 AI Gateway**, fill in the two fields:
    - **AI GW URL** — host of the AI Gateway running next to the Arcadia app (e.g. `http://aigw`). Port `8483` and path `/v1/chat/completions` are added automatically.
    - **Virtual key** — the AI Gateway virtual key (stored in browser `localStorage` only — never saved on the server).
+   - **Model** — type the model name, or click **Fetch models** to list the models available on the gateway (`GET <AI GW URL>:8483/v1/models`, using the URL, TLS option and Virtual key from the form) and pick one. There is no built-in default: until a model is saved, chat asks you to choose one.
    - **Skip TLS certificate verification** (toggle) — enable when the gateway is reached over `https://` and uses an untrusted / self-signed certificate. The certificate is then not validated for the AI Gateway call only (all other outbound calls keep verification on). No effect on `http://` URLs.
 4. Click **Save Configuration**.
 5. The floating chat bubble on every page will now send its prompts to the AI Gateway.
@@ -411,7 +412,7 @@ If the model answers directly (no tool needed), only one gateway call is made.
 |---|---|---|
 | F5 AI Gateway virtual key | Browser `localStorage` (`arcadia_aigw_virtual_key`) | `X-AIGW-Virtual-Key` header per request — used in-memory only (sent to the gateway as `Authorization: Bearer`), never persisted |
 
-The non-secret AI GW URL (`aigw_url`), the TLS option (`aigw_insecure_tls`) and `chatbot_system_prompt` are stored server-side in the `app_config` database table.
+The non-secret AI GW URL (`aigw_url`), model (`aigw_model`), TLS option (`aigw_insecure_tls`) and `chatbot_system_prompt` are stored server-side in the `app_config` database table.
 
 ---
 

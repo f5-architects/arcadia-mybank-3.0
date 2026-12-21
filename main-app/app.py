@@ -19,8 +19,10 @@ import db
 
 # F5 AI Gateway — sits next to the Arcadia app; prompts go straight to it.
 AIGW_PORT  = 8483
-AIGW_PATH  = "/v1/chat/completions"
-AIGW_MODEL = "gpt-4o"   # model name placed in the OpenAI-style payload; the gateway routes it
+AIGW_PATH        = "/v1/chat/completions"
+AIGW_MODELS_PATH = "/v1/models"
+# The model to use is chosen in Settings (app_config.aigw_model) — either picked from the
+# list fetched from the gateway's /v1/models or typed in by the user. No built-in default.
 
 # The "skip TLS verification" option is opt-in and is logged on every chat request
 # (see chat()); silence urllib3's repeated InsecureRequestWarning to keep logs readable.
@@ -454,6 +456,7 @@ def get_config():
     # user's browser only — it is never stored on or returned from the server.
     return jsonify({
         "aigw_url":          cfg.get("aigw_url", ""),
+        "aigw_model":        cfg.get("aigw_model", ""),
         "aigw_insecure_tls": (cfg.get("aigw_insecure_tls") or "false").lower() == "true",
     })
 
@@ -463,9 +466,11 @@ def get_config():
 def set_config():
     data = request.get_json(force=True)
     # The virtual key is intentionally excluded: it must never be persisted server-side.
-    allowed_keys = {"aigw_url", "aigw_insecure_tls"}
+    allowed_keys = {"aigw_url", "aigw_model", "aigw_insecure_tls"}
     for key, value in data.items():
         if key in allowed_keys:
+            if key == "aigw_model":
+                value = str(value or "").strip()
             # Normalise the boolean to a string for the TEXT column.
             if key == "aigw_insecure_tls":
                 value = "true" if value in (True, "true", "True", 1, "1") else "false"
@@ -610,15 +615,15 @@ def _get_account_balance(account_type: str = None) -> dict:
         return {"error": f"Could not fetch account balance: {str(e)}"}
 
 
-def _build_aigw_endpoint(raw_url: str) -> str:
+def _build_aigw_url(raw_url: str, path: str) -> str:
     """
-    Build the F5 AI Gateway chat endpoint from the user-supplied AI GW URL.
+    Build an F5 AI Gateway URL from the user-supplied AI GW URL.
 
     The gateway runs next to the Arcadia app, so only the host matters:
       - scheme defaults to http:// when omitted
       - port is forced to 8483 when omitted (an explicit port is honoured)
-      - path is always /v1/chat/completions
-    e.g. "aigw" -> "http://aigw:8483/v1/chat/completions"
+      - the path is always the fixed one passed in
+    e.g. ("aigw", "/v1/models") -> "http://aigw:8483/v1/models"
     """
     raw = (raw_url or "").strip()
     if "://" not in raw:
@@ -629,7 +634,77 @@ def _build_aigw_endpoint(raw_url: str) -> str:
     if ":" in host:                      # IPv6 literal
         host = f"[{host}]"
     port   = parts.port or AIGW_PORT
-    return f"{scheme}://{host}:{port}{AIGW_PATH}"
+    return f"{scheme}://{host}:{port}{path}"
+
+
+def _build_aigw_endpoint(raw_url: str) -> str:
+    """Chat endpoint: e.g. "aigw" -> "http://aigw:8483/v1/chat/completions"."""
+    return _build_aigw_url(raw_url, AIGW_PATH)
+
+
+def _aigw_session(insecure_tls: bool) -> "http_requests.Session":
+    """
+    Dedicated HTTP session for calls to the AI Gateway.
+    - trust_env=False: ignore any HTTP(S)_PROXY settings in the pod so requests go
+      directly from this pod to the gateway.
+    - verify=False when insecure_tls: skip validation of an untrusted/self-signed
+      gateway certificate. Only affects this session — other outbound calls keep it on.
+    """
+    s = http_requests.Session()
+    s.trust_env = False
+    if insecure_tls:
+        s.verify = False
+    return s
+
+
+def _parse_model_ids(body) -> list:
+    """Extract model ids from an OpenAI-style /v1/models response (tolerant of variants)."""
+    items = body.get("data", body.get("models", [])) if isinstance(body, dict) else body
+    ids = []
+    for m in items or []:
+        mid = m if isinstance(m, str) else (m.get("id") or m.get("name") or m.get("model"))
+        if mid and mid not in ids:
+            ids.append(mid)
+    return ids
+
+
+@app.route("/api/config/models", methods=["POST"])
+@require_auth
+def list_aigw_models():
+    """
+    Fetch the list of models from the AI Gateway (GET <aigw>:8483/v1/models).
+    The body may carry the not-yet-saved form values (aigw_url, aigw_insecure_tls) so the
+    user can fetch before saving; stored values are used for anything omitted.
+    The virtual key comes from the X-AIGW-Virtual-Key header and is never stored.
+    """
+    rows = db.query("SELECT config_key, config_value FROM app_config")
+    cfg = {r["config_key"]: r["config_value"] for r in rows}
+    data = request.get_json(silent=True) or {}
+
+    aigw_url = str(data.get("aigw_url") or cfg.get("aigw_url") or "").strip()
+    if "aigw_insecure_tls" in data:
+        insecure_tls = data.get("aigw_insecure_tls") in (True, "true", "True", 1, "1")
+    else:
+        insecure_tls = (cfg.get("aigw_insecure_tls") or "false").lower() == "true"
+    virtual_key = (request.headers.get("X-AIGW-Virtual-Key") or "").strip()
+
+    if not aigw_url:
+        return jsonify({"error": "Enter the AI GW URL first."}), 400
+
+    headers = {}
+    if virtual_key:
+        headers["Authorization"] = f"Bearer {virtual_key}"
+
+    url = _build_aigw_url(aigw_url, AIGW_MODELS_PATH)
+    try:
+        print(f"[AI Gateway] GET {url}")
+        resp = _aigw_session(insecure_tls).get(url, headers=headers, timeout=15)
+        resp.raise_for_status()
+        return jsonify({"models": _parse_model_ids(resp.json())})
+    except http_requests.exceptions.Timeout:
+        return jsonify({"error": "AI Gateway request timed out"}), 504
+    except Exception as e:
+        return jsonify({"error": f"Could not fetch models from the AI Gateway: {str(e)}"}), 502
 
 
 # ──────────────────────────────────────────────────────────────
@@ -643,6 +718,7 @@ def chat():
     cfg = {r["config_key"]: r["config_value"] for r in rows}
 
     aigw_url   = (cfg.get("aigw_url") or "").strip()
+    aigw_model = (cfg.get("aigw_model") or "").strip()
     # When true, the gateway's TLS certificate is NOT validated (untrusted / self-signed cert).
     insecure_tls = (cfg.get("aigw_insecure_tls") or "false").lower() == "true"
     sys_prompt = cfg.get("chatbot_system_prompt") or "You are Aria, a helpful Arcadia Finance virtual assistant."
@@ -658,6 +734,12 @@ def chat():
             "configured": False,
         })
 
+    if not aigw_model:
+        return jsonify({
+            "reply": "No model selected yet. Please go to **Settings > F5 AI Gateway**, click **Fetch models** (or type a model name) and save.",
+            "configured": False,
+        })
+
     data = request.get_json(force=True)
     messages = data.get("messages", [])
     full_messages = [{"role": "system", "content": sys_prompt}] + messages
@@ -669,19 +751,14 @@ def chat():
 
     endpoint = _build_aigw_endpoint(aigw_url)
 
-    # Dedicated session with trust_env=False: ignore any HTTP(S)_PROXY settings in the
-    # pod so the prompt goes directly from this pod to the AI Gateway.
-    gw_session = http_requests.Session()
-    gw_session.trust_env = False
+    # Direct session to the gateway (no proxy; optional skip of TLS verification).
+    gw_session = _aigw_session(insecure_tls)
     if insecure_tls:
-        # Untrusted/self-signed gateway certificate: skip certificate validation.
-        # Only affects this gateway session — all other outbound calls keep verification on.
-        gw_session.verify = False
         print("[AI Gateway] TLS certificate verification is DISABLED (aigw_insecure_tls=true)")
 
     # ── First gateway call — include all chat tools ───────────────────────────
     payload = {
-        "model":       AIGW_MODEL,
+        "model":       aigw_model,
         "messages":    full_messages,
         "tools":       CHAT_TOOLS,
         "tool_choice": "auto",
@@ -740,7 +817,7 @@ def chat():
             # ── Second gateway call — produce the final natural-language reply ─
             resp2  = gw_session.post(
                 endpoint,
-                json={"model": AIGW_MODEL, "messages": full_messages, "stream": False},
+                json={"model": aigw_model, "messages": full_messages, "stream": False},
                 headers=gw_headers,
                 timeout=60,
             )

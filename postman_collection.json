@@ -1969,7 +1969,7 @@
                 "config"
               ]
             },
-            "description": "Returns the current F5 AI Gateway configuration (AI GW URL). The virtual key is never stored server-side.",
+            "description": "Returns the current F5 AI Gateway configuration (AI GW URL, model, TLS option). The virtual key is never stored server-side.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1999,7 +1999,7 @@
                     "config"
                   ]
                 },
-                "description": "Returns the current F5 AI Gateway configuration (AI GW URL). The virtual key is never stored server-side.",
+                "description": "Returns the current F5 AI Gateway configuration (AI GW URL, model, TLS option). The virtual key is never stored server-side.",
                 "auth": {
                   "type": "bearer",
                   "bearer": [
@@ -2018,7 +2018,7 @@
                 }
               ],
               "_postman_previewlanguage": "json",
-              "body": "{\n  \"aigw_url\": \"https://aigw\",\n  \"aigw_insecure_tls\": true\n}"
+              "body": "{\n  \"aigw_url\": \"https://aigw\",\n  \"aigw_model\": \"gpt-4o\",\n  \"aigw_insecure_tls\": true\n}"
             },
             {
               "name": "401 - Not authenticated",
@@ -2037,7 +2037,7 @@
                     "config"
                   ]
                 },
-                "description": "Returns the current F5 AI Gateway configuration (AI GW URL). The virtual key is never stored server-side.",
+                "description": "Returns the current F5 AI Gateway configuration (AI GW URL, model, TLS option). The virtual key is never stored server-side.",
                 "auth": {
                   "type": "bearer",
                   "bearer": [
@@ -2080,7 +2080,7 @@
                 "config"
               ]
             },
-            "description": "Saves the F5 AI Gateway URL used by the Aria chatbot (port 8483 and path /v1/chat/completions are added automatically) and the aigw_insecure_tls option (skip TLS certificate validation for untrusted gateway certificates). NOTE: the virtual key is NOT accepted here — it is stored exclusively in the browser (localStorage) and forwarded per-request via the X-AIGW-Virtual-Key header.",
+            "description": "Saves the F5 AI Gateway URL used by the Aria chatbot (port 8483 and path /v1/chat/completions are added automatically), the model to use (aigw_model) and the aigw_insecure_tls option (skip TLS certificate validation for untrusted gateway certificates). NOTE: the virtual key is NOT accepted here — it is stored exclusively in the browser (localStorage) and forwarded per-request via the X-AIGW-Virtual-Key header.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2093,7 +2093,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"aigw_url\": \"https://aigw\",\n  \"aigw_insecure_tls\": true\n}",
+              "raw": "{\n  \"aigw_url\": \"https://aigw\",\n  \"aigw_model\": \"gpt-4o\",\n  \"aigw_insecure_tls\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2124,7 +2124,7 @@
                     "config"
                   ]
                 },
-                "description": "Saves the F5 AI Gateway URL used by the Aria chatbot (port 8483 and path /v1/chat/completions are added automatically) and the aigw_insecure_tls option (skip TLS certificate validation for untrusted gateway certificates). NOTE: the virtual key is NOT accepted here — it is stored exclusively in the browser (localStorage) and forwarded per-request via the X-AIGW-Virtual-Key header.",
+                "description": "Saves the F5 AI Gateway URL used by the Aria chatbot (port 8483 and path /v1/chat/completions are added automatically), the model to use (aigw_model) and the aigw_insecure_tls option (skip TLS certificate validation for untrusted gateway certificates). NOTE: the virtual key is NOT accepted here — it is stored exclusively in the browser (localStorage) and forwarded per-request via the X-AIGW-Virtual-Key header.",
                 "auth": {
                   "type": "bearer",
                   "bearer": [
@@ -2137,7 +2137,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"aigw_url\": \"https://aigw\",\n  \"aigw_insecure_tls\": true\n}",
+                  "raw": "{\n  \"aigw_url\": \"https://aigw\",\n  \"aigw_model\": \"gpt-4o\",\n  \"aigw_insecure_tls\": true\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -2176,7 +2176,115 @@
                     "config"
                   ]
                 },
-                "description": "Saves the F5 AI Gateway URL used by the Aria chatbot (port 8483 and path /v1/chat/completions are added automatically) and the aigw_insecure_tls option (skip TLS certificate validation for untrusted gateway certificates). NOTE: the virtual key is NOT accepted here — it is stored exclusively in the browser (localStorage) and forwarded per-request via the X-AIGW-Virtual-Key header.",
+                "description": "Saves the F5 AI Gateway URL used by the Aria chatbot (port 8483 and path /v1/chat/completions are added automatically), the model to use (aigw_model) and the aigw_insecure_tls option (skip TLS certificate validation for untrusted gateway certificates). NOTE: the virtual key is NOT accepted here — it is stored exclusively in the browser (localStorage) and forwarded per-request via the X-AIGW-Virtual-Key header.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"aigw_url\": \"https://aigw\",\n  \"aigw_model\": \"gpt-4o\",\n  \"aigw_insecure_tls\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"error\": \"Missing or invalid token\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "List AI Gateway Models  POST /api/config/models",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-AIGW-Virtual-Key",
+                "value": "{{aigw_virtual_key}}",
+                "description": "F5 AI Gateway virtual key (from browser localStorage — never stored server-side)"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/config/models",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "config",
+                "models"
+              ]
+            },
+            "description": "Lists the models available on the F5 AI Gateway (the server calls GET <aigw_url>:8483/v1/models). Body values (aigw_url, aigw_insecure_tls) are optional; stored values are used when omitted. The virtual key is sent per request in X-AIGW-Virtual-Key and never stored.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"aigw_url\": \"https://aigw\",\n  \"aigw_insecure_tls\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 - Models",
+              "status": "OK",
+              "code": 200,
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-AIGW-Virtual-Key",
+                    "value": "{{aigw_virtual_key}}",
+                    "description": "F5 AI Gateway virtual key (from browser localStorage — never stored server-side)"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/config/models",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "config",
+                    "models"
+                  ]
+                },
+                "description": "Lists the models available on the F5 AI Gateway (the server calls GET <aigw_url>:8483/v1/models). Body values (aigw_url, aigw_insecure_tls) are optional; stored values are used when omitted. The virtual key is sent per request in X-AIGW-Virtual-Key and never stored.",
                 "auth": {
                   "type": "bearer",
                   "bearer": [
@@ -2204,7 +2312,123 @@
                 }
               ],
               "_postman_previewlanguage": "json",
-              "body": "{\n  \"error\": \"Missing or invalid token\"\n}"
+              "body": "{\n  \"models\": [\n    \"gpt-4o\",\n    \"gpt-4o-mini\"\n  ]\n}"
+            },
+            {
+              "name": "400 - No AI GW URL",
+              "status": "Bad Request",
+              "code": 400,
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-AIGW-Virtual-Key",
+                    "value": "{{aigw_virtual_key}}",
+                    "description": "F5 AI Gateway virtual key (from browser localStorage — never stored server-side)"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/config/models",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "config",
+                    "models"
+                  ]
+                },
+                "description": "Lists the models available on the F5 AI Gateway (the server calls GET <aigw_url>:8483/v1/models). Body values (aigw_url, aigw_insecure_tls) are optional; stored values are used when omitted. The virtual key is sent per request in X-AIGW-Virtual-Key and never stored.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"aigw_url\": \"https://aigw\",\n  \"aigw_insecure_tls\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"error\": \"Enter the AI GW URL first.\"\n}"
+            },
+            {
+              "name": "502 - AI Gateway error",
+              "status": "Bad Gateway",
+              "code": 502,
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-AIGW-Virtual-Key",
+                    "value": "{{aigw_virtual_key}}",
+                    "description": "F5 AI Gateway virtual key (from browser localStorage — never stored server-side)"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/config/models",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "config",
+                    "models"
+                  ]
+                },
+                "description": "Lists the models available on the F5 AI Gateway (the server calls GET <aigw_url>:8483/v1/models). Body values (aigw_url, aigw_insecure_tls) are optional; stored values are used when omitted. The virtual key is sent per request in X-AIGW-Virtual-Key and never stored.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"aigw_url\": \"https://aigw\",\n  \"aigw_insecure_tls\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"error\": \"Could not fetch models from the AI Gateway: ...\"\n}"
             }
           ]
         }
@@ -2374,6 +2598,63 @@
               ],
               "_postman_previewlanguage": "json",
               "body": "{\n  \"reply\": \"I'm not configured yet. Please go to Settings > F5 AI Gateway and enter the AI GW URL and your Virtual key.\",\n  \"configured\": false\n}"
+            },
+            {
+              "name": "200 – No model selected",
+              "status": "OK",
+              "code": 200,
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-AIGW-Virtual-Key",
+                    "value": "{{aigw_virtual_key}}",
+                    "description": "F5 AI Gateway virtual key (from browser localStorage — never stored server-side)"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/chat",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "chat"
+                  ]
+                },
+                "description": "Sends a conversation to the F5 AI Gateway (<aigw_url>:8483/v1/chat/completions) and returns Aria's reply.\nThe system prompt is prepended automatically from app_config.\n\nTool calling (CHAT_TOOLS — tool_choice: 'auto'):\n  • get_stock_price     — questions about stock price/value/quote\n                          → stock-service → MCP → Yahoo Finance\n  • get_account_balance — questions about the user's own balance(s)\n                          → DB query scoped to g.current_user_id\n                          optional account_type: checking/savings/investment\n\nWhen a tool is called the server executes it and makes a second gateway\ncall; the browser receives only the final natural-language reply.\n\nHeaders:\n  X-AIGW-Virtual-Key — F5 AI Gateway virtual key (browser localStorage, never persisted);\n                       sent to the gateway as Authorization: Bearer <virtual key>",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"How much do I have in my savings account?\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"reply\": \"No model selected yet. Please go to Settings > F5 AI Gateway, click Fetch models (or type a model name) and save.\",\n  \"configured\": false\n}"
             },
             {
               "name": "502 – AI Gateway error",
@@ -2653,6 +2934,63 @@
               "body": "{\n  \"reply\": \"I'm not configured yet. Please go to Settings > F5 AI Gateway and enter the AI GW URL and your Virtual key.\",\n  \"configured\": false\n}"
             },
             {
+              "name": "200 – No model selected",
+              "status": "OK",
+              "code": 200,
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-AIGW-Virtual-Key",
+                    "value": "{{aigw_virtual_key}}",
+                    "description": "F5 AI Gateway virtual key (from browser localStorage — never stored server-side)"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/chat",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "chat"
+                  ]
+                },
+                "description": "Sends a conversation to the F5 AI Gateway (<aigw_url>:8483/v1/chat/completions) and returns Aria's reply.\nThe system prompt is prepended automatically from app_config.\n\nTool calling (CHAT_TOOLS — tool_choice: 'auto'):\n  • get_stock_price     — questions about stock price/value/quote\n                          → stock-service → MCP → Yahoo Finance\n  • get_account_balance — questions about the user's own balance(s)\n                          → DB query scoped to g.current_user_id\n                          optional account_type: checking/savings/investment\n\nWhen a tool is called the server executes it and makes a second gateway\ncall; the browser receives only the final natural-language reply.\n\nHeaders:\n  X-AIGW-Virtual-Key — F5 AI Gateway virtual key (browser localStorage, never persisted);\n                       sent to the gateway as Authorization: Bearer <virtual key>",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"What are all my account balances?\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"reply\": \"No model selected yet. Please go to Settings > F5 AI Gateway, click Fetch models (or type a model name) and save.\",\n  \"configured\": false\n}"
+            },
+            {
               "name": "502 – AI Gateway error",
               "status": "Bad Gateway",
               "code": 502,
@@ -2930,6 +3268,63 @@
               "body": "{\n  \"reply\": \"I'm not configured yet. Please go to Settings > F5 AI Gateway and enter the AI GW URL and your Virtual key.\",\n  \"configured\": false\n}"
             },
             {
+              "name": "200 – No model selected",
+              "status": "OK",
+              "code": 200,
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-AIGW-Virtual-Key",
+                    "value": "{{aigw_virtual_key}}",
+                    "description": "F5 AI Gateway virtual key (from browser localStorage — never stored server-side)"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/chat",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "chat"
+                  ]
+                },
+                "description": "Sends a conversation to the F5 AI Gateway (<aigw_url>:8483/v1/chat/completions) and returns Aria's reply.\nThe system prompt is prepended automatically from app_config.\n\nTool calling (CHAT_TOOLS — tool_choice: 'auto'):\n  • get_stock_price     — questions about stock price/value/quote\n                          → stock-service → MCP → Yahoo Finance\n  • get_account_balance — questions about the user's own balance(s)\n                          → DB query scoped to g.current_user_id\n                          optional account_type: checking/savings/investment\n\nWhen a tool is called the server executes it and makes a second gateway\ncall; the browser receives only the final natural-language reply.\n\nHeaders:\n  X-AIGW-Virtual-Key — F5 AI Gateway virtual key (browser localStorage, never persisted);\n                       sent to the gateway as Authorization: Bearer <virtual key>",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"What is the current price of FFIV?\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"reply\": \"No model selected yet. Please go to Settings > F5 AI Gateway, click Fetch models (or type a model name) and save.\",\n  \"configured\": false\n}"
+            },
+            {
               "name": "502 – AI Gateway error",
               "status": "Bad Gateway",
               "code": 502,
@@ -3205,6 +3600,63 @@
               ],
               "_postman_previewlanguage": "json",
               "body": "{\n  \"reply\": \"I'm not configured yet. Please go to Settings > F5 AI Gateway and enter the AI GW URL and your Virtual key.\",\n  \"configured\": false\n}"
+            },
+            {
+              "name": "200 – No model selected",
+              "status": "OK",
+              "code": 200,
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-AIGW-Virtual-Key",
+                    "value": "{{aigw_virtual_key}}",
+                    "description": "F5 AI Gateway virtual key (from browser localStorage — never stored server-side)"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/chat",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "chat"
+                  ]
+                },
+                "description": "Sends a conversation to the F5 AI Gateway (<aigw_url>:8483/v1/chat/completions) and returns Aria's reply.\nThe system prompt is prepended automatically from app_config.\n\nTool calling (CHAT_TOOLS — tool_choice: 'auto'):\n  • get_stock_price     — questions about stock price/value/quote\n                          → stock-service → MCP → Yahoo Finance\n  • get_account_balance — questions about the user's own balance(s)\n                          → DB query scoped to g.current_user_id\n                          optional account_type: checking/savings/investment\n\nWhen a tool is called the server executes it and makes a second gateway\ncall; the browser receives only the final natural-language reply.\n\nHeaders:\n  X-AIGW-Virtual-Key — F5 AI Gateway virtual key (browser localStorage, never persisted);\n                       sent to the gateway as Authorization: Bearer <virtual key>",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"What services does Arcadia Finance offer?\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"reply\": \"No model selected yet. Please go to Settings > F5 AI Gateway, click Fetch models (or type a model name) and save.\",\n  \"configured\": false\n}"
             },
             {
               "name": "502 – AI Gateway error",

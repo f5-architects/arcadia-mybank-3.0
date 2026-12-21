@@ -131,6 +131,21 @@ const API = {
   saveConfig: (body)       => apiFetch("/api/config",    { method: "POST", body: JSON.stringify(body) }),
 
   /**
+   * Ask the F5 AI Gateway (via the app server) for its model list.
+   * body: { aigw_url, aigw_insecure_tls } — the current (maybe unsaved) form values.
+   * keyOverride: virtual key typed in the form; falls back to the one stored in the browser.
+   * Returns { models: [id, ...] }.
+   */
+  fetchAigwModels: (body, keyOverride) => {
+    const key = keyOverride || _getAigwVirtualKey();
+    return apiFetch("/api/config/models", {
+      method: "POST",
+      body: JSON.stringify(body || {}),
+      headers: key ? { "X-AIGW-Virtual-Key": key } : {},
+    });
+  },
+
+  /**
    * Send a chat message to Aria.
    * The F5 AI Gateway virtual key is read from localStorage and forwarded as the
    * X-AIGW-Virtual-Key header. The server uses it only in-memory — never stored.

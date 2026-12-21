@@ -74,6 +74,15 @@
             </div>
           </div>
           <div class="form-group">
+            <label class="form-label">Model</label>
+            <div class="flex gap-md" style="flex-wrap:wrap;align-items:center">
+              <input class="form-input" id="aigw-model" type="text" placeholder="model name, e.g. gpt-4o" style="flex:1;min-width:220px"/>
+              <button type="button" id="fetch-models-btn" class="btn btn-ghost btn-sm">Fetch models</button>
+            </div>
+            <select class="form-input mt-sm hidden" id="aigw-model-select" aria-label="Models available on the AI Gateway"></select>
+            <div id="models-result" class="text-sm text-muted mt-sm">Type the model name, or click <strong>Fetch models</strong> to list the ones available on the AI Gateway (uses the URL, TLS option and Virtual key above).</div>
+          </div>
+          <div class="form-group">
             <label class="form-label">Virtual key</label>
             <input class="form-input" id="aigw-virtual-key" type="password" placeholder="(leave blank to keep current)"/>
             <div id="key-masked" class="text-sm text-muted mt-sm">No virtual key stored in browser</div>

@@ -397,19 +397,28 @@ def build_stocks():
 def build_config():
     get_node = build_request(
         "GET", "/api/config",
-        "Returns the current F5 AI Gateway configuration (AI GW URL). The virtual key is never stored server-side."
+        "Returns the current F5 AI Gateway configuration (AI GW URL, model, TLS option). The virtual key is never stored server-side."
     )
     update_node = build_request(
         "POST", "/api/config",
         "Saves the F5 AI Gateway URL used by the Aria chatbot (port 8483 and path "
-        "/v1/chat/completions are added automatically) and the aigw_insecure_tls option "
+        "/v1/chat/completions are added automatically), the model to use (aigw_model) and the aigw_insecure_tls option "
         "(skip TLS certificate validation for untrusted gateway certificates). "
         "NOTE: the virtual key is NOT accepted here — it is stored exclusively in the "
         "browser (localStorage) and forwarded per-request via the X-AIGW-Virtual-Key header.",
         body={
             "aigw_url": "https://aigw",
+            "aigw_model": "gpt-4o",
             "aigw_insecure_tls": True
         }
+    )
+    models_node = build_request_with_extra_headers(
+        "POST", "/api/config/models",
+        "Lists the models available on the F5 AI Gateway (the server calls GET <aigw_url>:8483/v1/models). "
+        "Body values (aigw_url, aigw_insecure_tls) are optional; stored values are used when omitted. "
+        "The virtual key is sent per request in X-AIGW-Virtual-Key and never stored.",
+        body={"aigw_url": "https://aigw", "aigw_insecure_tls": True},
+        extra_headers=_chat_headers(),
     )
     return {
         "name": "Configuration",
@@ -418,6 +427,7 @@ def build_config():
             make_item("Get AI Gateway Config  GET /api/config", get_node, [
                 make_resp("200 - AI Gateway config", 200, "OK", {
                     "aigw_url": "https://aigw",
+                    "aigw_model": "gpt-4o",
                     "aigw_insecure_tls": True
                 }, get_node["request"]),
                 make_resp("401 - Not authenticated", 401, "Unauthorized",
@@ -428,6 +438,14 @@ def build_config():
                           {"message": "Configuration updated"}, update_node["request"]),
                 make_resp("401 - Not authenticated", 401, "Unauthorized",
                           {"error": "Missing or invalid token"}, update_node["request"])
+            ]),
+            make_item("List AI Gateway Models  POST /api/config/models", models_node, [
+                make_resp("200 - Models", 200, "OK",
+                          {"models": ["gpt-4o", "gpt-4o-mini"]}, models_node["request"]),
+                make_resp("400 - No AI GW URL", 400, "Bad Request",
+                          {"error": "Enter the AI GW URL first."}, models_node["request"]),
+                make_resp("502 - AI Gateway error", 502, "Bad Gateway",
+                          {"error": "Could not fetch models from the AI Gateway: ..."}, models_node["request"]),
             ])
         ]
     }
@@ -506,6 +524,10 @@ def build_chatbot():
             }, node["request"]),
             make_resp("200 – AI Gateway not configured", 200, "OK", {
                 "reply": "I'm not configured yet. Please go to Settings > F5 AI Gateway and enter the AI GW URL and your Virtual key.",
+                "configured": False,
+            }, node["request"]),
+            make_resp("200 – No model selected", 200, "OK", {
+                "reply": "No model selected yet. Please go to Settings > F5 AI Gateway, click Fetch models (or type a model name) and save.",
                 "configured": False,
             }, node["request"]),
             make_resp("502 – AI Gateway error", 502, "Bad Gateway",

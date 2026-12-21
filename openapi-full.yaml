@@ -329,6 +329,10 @@ components:
         aigw_url:
           type: string
           example: http://aigw
+        aigw_model:
+          type: string
+          description: Model used for chat requests (empty until one is chosen in Settings).
+          example: gpt-4o
         aigw_insecure_tls:
           type: boolean
           description: When true, the AI Gateway's TLS certificate is not validated.
@@ -352,6 +356,13 @@ components:
             always calls port 8483 (unless one is given) and path
             /v1/chat/completions. Scheme defaults to http://.
           example: http://aigw
+        aigw_model:
+          type: string
+          description: >
+            Model name sent in every chat request. Either typed in or picked from the
+            list returned by `POST /api/config/models`. There is no built-in default:
+            chat answers with a "No model selected" prompt until one is saved.
+          example: gpt-4o
         aigw_insecure_tls:
           type: boolean
           description: >
@@ -1147,7 +1158,7 @@ paths:
       tags: [Configuration]
       summary: Save F5 AI Gateway configuration
       description: |
-        Saves the AI GW URL and the TLS option. Only `aigw_url` and `aigw_insecure_tls` are accepted; other keys are ignored.
+        Saves the AI GW URL, the model and the TLS option. Only `aigw_url`, `aigw_model` and `aigw_insecure_tls` are accepted; other keys are ignored.
         NOTE: the virtual key is NOT accepted by this endpoint. It is stored
         exclusively in the browser (localStorage) and forwarded per chat-request via
         the X-AIGW-Virtual-Key header — it is never persisted on the server.
@@ -1165,6 +1176,7 @@ paths:
                 summary: AI Gateway next to the Arcadia app
                 value:
                   aigw_url: https://aigw
+                  aigw_model: gpt-4o
                   aigw_insecure_tls: true
       responses:
         "200":
@@ -1179,6 +1191,77 @@ paths:
                     example: Configuration saved
         "401":
           description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/config/models:
+    post:
+      tags: [Configuration]
+      summary: List the models available on the F5 AI Gateway
+      description: |
+        The app server calls `GET <aigw_url>:8483/v1/models` on the AI Gateway (directly, no
+        proxy) and returns the model ids, so the Settings page can offer them in a dropdown.
+        The body may carry not-yet-saved form values (`aigw_url`, `aigw_insecure_tls`);
+        stored values are used for anything omitted. The virtual key is sent per request in
+        the `X-AIGW-Virtual-Key` header (used as `Authorization: Bearer`, never stored).
+      operationId: listAigwModels
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-AIGW-Virtual-Key
+          in: header
+          required: false
+          description: F5 AI Gateway virtual key (browser localStorage). Used in-memory only.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                aigw_url:
+                  type: string
+                  example: https://aigw
+                aigw_insecure_tls:
+                  type: boolean
+                  example: true
+      responses:
+        "200":
+          description: Model ids reported by the gateway
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  models:
+                    type: array
+                    items:
+                      type: string
+                    example: [gpt-4o, gpt-4o-mini]
+        "400":
+          description: No AI GW URL provided or stored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: AI Gateway unreachable, TLS or authentication failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "504":
+          description: AI Gateway request timed out (15 s limit)
           content:
             application/json:
               schema:
@@ -1281,6 +1364,11 @@ paths:
                   summary: AI GW URL not yet configured
                   value:
                     reply: "I'm not configured yet. Please go to Settings > F5 AI Gateway and enter the AI GW URL and your Virtual key."
+                no_model:
+                  summary: No model selected yet
+                  value:
+                    reply: "No model selected yet. Please go to Settings > F5 AI Gateway, click Fetch models (or type a model name) and save."
+                    configured: false
                     configured: false
         "401":
           description: Not authenticated
