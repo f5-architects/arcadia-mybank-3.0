@@ -62,6 +62,18 @@
             </div>
           </div>
           <div class="form-group">
+            <div class="toggle-row">
+              <span class="toggle-label">Skip TLS certificate verification (untrusted / self-signed certificate)</span>
+              <label class="switch">
+                <input type="checkbox" id="aigw-insecure-tls"/>
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+            <div class="text-sm text-muted mt-sm">
+              ⚠️ When enabled, Arcadia does not validate the AI Gateway's TLS certificate when using <code>https://</code>. Use only for demo / lab gateways with an untrusted certificate. Has no effect on <code>http://</code> URLs.
+            </div>
+          </div>
+          <div class="form-group">
             <label class="form-label">Virtual key</label>
             <input class="form-input" id="aigw-virtual-key" type="password" placeholder="(leave blank to keep current)"/>
             <div id="key-masked" class="text-sm text-muted mt-sm">No virtual key stored in browser</div>

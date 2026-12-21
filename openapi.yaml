@@ -231,6 +231,10 @@ components:
         aigw_url:
           type: string
           example: http://aigw
+        aigw_insecure_tls:
+          type: boolean
+          description: When true, the AI Gateway's TLS certificate is not validated.
+          example: false
       description: >
         NOTE: the F5 AI Gateway virtual key is intentionally absent. It is stored
         exclusively in the user's browser (localStorage key "arcadia_aigw_virtual_key")
@@ -250,6 +254,12 @@ components:
             always calls port 8483 (unless one is given) and path
             /v1/chat/completions. Scheme defaults to http://.
           example: http://aigw
+        aigw_insecure_tls:
+          type: boolean
+          description: >
+            Skip TLS certificate validation when calling the AI Gateway over https://
+            (for gateways using an untrusted / self-signed certificate). Defaults to false.
+          example: true
 
     ChatRequest:
       type: object
@@ -949,7 +959,7 @@ paths:
       tags: [Configuration]
       summary: Save F5 AI Gateway configuration
       description: |
-        Saves the AI GW URL. Only `aigw_url` is accepted; other keys are ignored.
+        Saves the AI GW URL and the TLS option. Only `aigw_url` and `aigw_insecure_tls` are accepted; other keys are ignored.
         NOTE: the virtual key is NOT accepted by this endpoint. It is stored
         exclusively in the browser (localStorage) and forwarded per chat-request via
         the X-AIGW-Virtual-Key header — it is never persisted on the server.
@@ -966,7 +976,8 @@ paths:
               aigw:
                 summary: AI Gateway next to the Arcadia app
                 value:
-                  aigw_url: http://aigw
+                  aigw_url: https://aigw
+                  aigw_insecure_tls: true
       responses:
         "200":
           description: Configuration saved

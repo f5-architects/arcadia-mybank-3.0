@@ -402,11 +402,13 @@ def build_config():
     update_node = build_request(
         "POST", "/api/config",
         "Saves the F5 AI Gateway URL used by the Aria chatbot (port 8483 and path "
-        "/v1/chat/completions are added automatically). "
+        "/v1/chat/completions are added automatically) and the aigw_insecure_tls option "
+        "(skip TLS certificate validation for untrusted gateway certificates). "
         "NOTE: the virtual key is NOT accepted here — it is stored exclusively in the "
         "browser (localStorage) and forwarded per-request via the X-AIGW-Virtual-Key header.",
         body={
-            "aigw_url": "http://aigw"
+            "aigw_url": "https://aigw",
+            "aigw_insecure_tls": True
         }
     )
     return {
@@ -415,7 +417,8 @@ def build_config():
         "item": [
             make_item("Get AI Gateway Config  GET /api/config", get_node, [
                 make_resp("200 - AI Gateway config", 200, "OK", {
-                    "aigw_url": "http://aigw"
+                    "aigw_url": "https://aigw",
+                    "aigw_insecure_tls": True
                 }, get_node["request"]),
                 make_resp("401 - Not authenticated", 401, "Unauthorized",
                           {"error": "Missing or invalid token"}, get_node["request"])

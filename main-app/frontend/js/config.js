@@ -1,9 +1,11 @@
 /**
  * config.js – F5 AI Gateway configuration page for Arcadia Finance
  *
- * Two settings only:
+ * Settings:
  *  - AI GW URL   : non-secret, saved server-side in app_config (aigw_url).
  *                  The server targets <host>:8483/v1/chat/completions directly.
+ *  - Skip TLS    : non-secret toggle, saved server-side (aigw_insecure_tls). When on, the
+ *                  server does not validate the gateway's (untrusted) TLS certificate.
  *  - Virtual key : secret, stored exclusively in the browser (localStorage) via
  *                  API.saveAigwVirtualKey(). It is NEVER sent to or persisted on the app server
  *                  except as a per-request header used in-memory for the outbound call.
@@ -32,6 +34,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
       const cfg = await API.getConfig();
       document.getElementById("aigw-url").value = cfg.aigw_url || "";
+      document.getElementById("aigw-insecure-tls").checked = !!cfg.aigw_insecure_tls;
 
       const masked = _mask(API.getAigwVirtualKey());
       if (keyMasked) {
@@ -57,7 +60,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     // Non-secret setting persisted server-side.
     const payload = {
-      aigw_url: document.getElementById("aigw-url").value.trim(),
+      aigw_url:          document.getElementById("aigw-url").value.trim(),
+      aigw_insecure_tls: document.getElementById("aigw-insecure-tls").checked,
     };
 
     // Virtual key — browser localStorage only, never in the server config payload.

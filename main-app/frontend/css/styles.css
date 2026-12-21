@@ -278,7 +278,7 @@ footer { background: var(--bg-secondary); border-top: 1px solid var(--border-sub
 .quote-metric-label { font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .quote-metric-value { font-size: 0.95rem; font-weight: 600; margin-top: 2px; }
 
-/* ── Toggle Switch (F5 AI Security enable) ──────── */
+/* ── Toggle Switch (settings page, e.g. skip TLS verification) ──────── */
 .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); }
 .toggle-label { font-size: 0.85rem; font-weight: 500; color: var(--text-secondary); }
 .switch { position: relative; display: inline-block; width: 44px; height: 24px; flex-shrink: 0; }

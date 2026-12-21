@@ -10,6 +10,7 @@ import random
 import datetime
 import functools
 import requests as http_requests
+import urllib3
 import jwt
 from urllib.parse import urlsplit
 from flask import Flask, request, jsonify, session, send_from_directory
@@ -20,6 +21,10 @@ import db
 AIGW_PORT  = 8483
 AIGW_PATH  = "/v1/chat/completions"
 AIGW_MODEL = "gpt-4o"   # model name placed in the OpenAI-style payload; the gateway routes it
+
+# The "skip TLS verification" option is opt-in and is logged on every chat request
+# (see chat()); silence urllib3's repeated InsecureRequestWarning to keep logs readable.
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 TRANSFER_SERVICE_URL = os.environ.get("TRANSFER_SERVICE_URL", "http://transfer-service:8081")
 STOCK_SERVICE_URL    = os.environ.get("STOCK_SERVICE_URL",    "http://stock-service:8082")
@@ -445,9 +450,12 @@ def transfers():
 def get_config():
     rows = db.query("SELECT config_key, config_value FROM app_config")
     cfg = {r["config_key"]: r["config_value"] for r in rows}
-    # Only expose the non-secret AI Gateway URL. The virtual key lives in the
+    # Only expose non-secret AI Gateway settings. The virtual key lives in the
     # user's browser only — it is never stored on or returned from the server.
-    return jsonify({"aigw_url": cfg.get("aigw_url", "")})
+    return jsonify({
+        "aigw_url":          cfg.get("aigw_url", ""),
+        "aigw_insecure_tls": (cfg.get("aigw_insecure_tls") or "false").lower() == "true",
+    })
 
 
 @app.route("/api/config", methods=["POST"])
@@ -455,9 +463,12 @@ def get_config():
 def set_config():
     data = request.get_json(force=True)
     # The virtual key is intentionally excluded: it must never be persisted server-side.
-    allowed_keys = {"aigw_url"}
+    allowed_keys = {"aigw_url", "aigw_insecure_tls"}
     for key, value in data.items():
         if key in allowed_keys:
+            # Normalise the boolean to a string for the TEXT column.
+            if key == "aigw_insecure_tls":
+                value = "true" if value in (True, "true", "True", 1, "1") else "false"
             db.execute(
                 "INSERT INTO app_config (config_key, config_value) VALUES (%s, %s) "
                 "ON DUPLICATE KEY UPDATE config_value = VALUES(config_value)",
@@ -632,6 +643,8 @@ def chat():
     cfg = {r["config_key"]: r["config_value"] for r in rows}
 
     aigw_url   = (cfg.get("aigw_url") or "").strip()
+    # When true, the gateway's TLS certificate is NOT validated (untrusted / self-signed cert).
+    insecure_tls = (cfg.get("aigw_insecure_tls") or "false").lower() == "true"
     sys_prompt = cfg.get("chatbot_system_prompt") or "You are Aria, a helpful Arcadia Finance virtual assistant."
 
     # The virtual key is stored exclusively in the user's browser (localStorage).
@@ -660,6 +673,11 @@ def chat():
     # pod so the prompt goes directly from this pod to the AI Gateway.
     gw_session = http_requests.Session()
     gw_session.trust_env = False
+    if insecure_tls:
+        # Untrusted/self-signed gateway certificate: skip certificate validation.
+        # Only affects this gateway session — all other outbound calls keep verification on.
+        gw_session.verify = False
+        print("[AI Gateway] TLS certificate verification is DISABLED (aigw_insecure_tls=true)")
 
     # ── First gateway call — include all chat tools ───────────────────────────
     payload = {

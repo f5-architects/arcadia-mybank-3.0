@@ -2018,7 +2018,7 @@
                 }
               ],
               "_postman_previewlanguage": "json",
-              "body": "{\n  \"aigw_url\": \"http://aigw\"\n}"
+              "body": "{\n  \"aigw_url\": \"https://aigw\",\n  \"aigw_insecure_tls\": true\n}"
             },
             {
               "name": "401 - Not authenticated",
@@ -2080,7 +2080,7 @@
                 "config"
               ]
             },
-            "description": "Saves the F5 AI Gateway URL used by the Aria chatbot (port 8483 and path /v1/chat/completions are added automatically). NOTE: the virtual key is NOT accepted here — it is stored exclusively in the browser (localStorage) and forwarded per-request via the X-AIGW-Virtual-Key header.",
+            "description": "Saves the F5 AI Gateway URL used by the Aria chatbot (port 8483 and path /v1/chat/completions are added automatically) and the aigw_insecure_tls option (skip TLS certificate validation for untrusted gateway certificates). NOTE: the virtual key is NOT accepted here — it is stored exclusively in the browser (localStorage) and forwarded per-request via the X-AIGW-Virtual-Key header.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2093,7 +2093,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"aigw_url\": \"http://aigw\"\n}",
+              "raw": "{\n  \"aigw_url\": \"https://aigw\",\n  \"aigw_insecure_tls\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2124,7 +2124,7 @@
                     "config"
                   ]
                 },
-                "description": "Saves the F5 AI Gateway URL used by the Aria chatbot (port 8483 and path /v1/chat/completions are added automatically). NOTE: the virtual key is NOT accepted here — it is stored exclusively in the browser (localStorage) and forwarded per-request via the X-AIGW-Virtual-Key header.",
+                "description": "Saves the F5 AI Gateway URL used by the Aria chatbot (port 8483 and path /v1/chat/completions are added automatically) and the aigw_insecure_tls option (skip TLS certificate validation for untrusted gateway certificates). NOTE: the virtual key is NOT accepted here — it is stored exclusively in the browser (localStorage) and forwarded per-request via the X-AIGW-Virtual-Key header.",
                 "auth": {
                   "type": "bearer",
                   "bearer": [
@@ -2137,7 +2137,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"aigw_url\": \"http://aigw\"\n}",
+                  "raw": "{\n  \"aigw_url\": \"https://aigw\",\n  \"aigw_insecure_tls\": true\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -2176,7 +2176,7 @@
                     "config"
                   ]
                 },
-                "description": "Saves the F5 AI Gateway URL used by the Aria chatbot (port 8483 and path /v1/chat/completions are added automatically). NOTE: the virtual key is NOT accepted here — it is stored exclusively in the browser (localStorage) and forwarded per-request via the X-AIGW-Virtual-Key header.",
+                "description": "Saves the F5 AI Gateway URL used by the Aria chatbot (port 8483 and path /v1/chat/completions are added automatically) and the aigw_insecure_tls option (skip TLS certificate validation for untrusted gateway certificates). NOTE: the virtual key is NOT accepted here — it is stored exclusively in the browser (localStorage) and forwarded per-request via the X-AIGW-Virtual-Key header.",
                 "auth": {
                   "type": "bearer",
                   "bearer": [
@@ -2189,7 +2189,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"aigw_url\": \"http://aigw\"\n}",
+                  "raw": "{\n  \"aigw_url\": \"https://aigw\",\n  \"aigw_insecure_tls\": true\n}",
                   "options": {
                     "raw": {
                       "language": "json"
