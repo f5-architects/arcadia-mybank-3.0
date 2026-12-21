@@ -54,9 +54,9 @@ tags:
       and require a valid JWT. Data is fetched in real time from Yahoo Finance using
       the yfinance library wrapped in a stdio MCP server.
   - name: Configuration
-    description: LLM / chatbot configuration
+    description: F5 AI Gateway / chatbot configuration
   - name: Chatbot
-    description: Aria AI assistant (proxies to configured LLM)
+    description: Aria AI assistant (calls the F5 AI Gateway directly)
   - name: Shadow API
     description: >
       ⚠️ Endpoints that are real, deployed, and reachable via main-app, but that
@@ -326,40 +326,28 @@ components:
     ConfigResponse:
       type: object
       properties:
-        llm_url:
+        aigw_url:
           type: string
-          example: https://api.openai.com
-        llm_model:
-          type: string
-          example: gpt-4o
-        chatbot_system_prompt:
-          type: string
-          example: You are Aria, a helpful Arcadia Finance virtual assistant.
+          example: http://aigw
       description: >
-        NOTE: llm_token is intentionally absent. The LLM API token is stored exclusively
-        in the user's browser (localStorage key "arcadia_llm_token") and is never
-        persisted on the server or returned by this endpoint.
+        NOTE: the F5 AI Gateway virtual key is intentionally absent. It is stored
+        exclusively in the user's browser (localStorage key "arcadia_aigw_virtual_key")
+        and is never persisted on the server or returned by this endpoint.
 
     ConfigRequest:
       type: object
       description: >
-        All keys optional. llm_token is NOT accepted — the LLM API token must be stored
-        in the browser (localStorage) and is forwarded per chat-request via the
-        X-LLM-Token header. The server never persists it.
+        The virtual key is NOT accepted — it must be stored in the browser
+        (localStorage) and is forwarded per chat-request via the
+        X-AIGW-Virtual-Key header. The server never persists it.
       properties:
-        llm_url:
+        aigw_url:
           type: string
           description: >
-            Base URL (e.g. https://api.openai.com -- /v1/chat/completions appended
-            automatically) OR full Azure OpenAI endpoint with deployment path and
-            ?api-version= query param (used as-is).
-          example: https://dierick-openai.openai.azure.com/openai/deployments/gpt-4o-mini/chat/completions?api-version=2025-01-01-preview
-        llm_model:
-          type: string
-          example: gpt-4o
-        chatbot_system_prompt:
-          type: string
-          example: You are Aria, a helpful Arcadia Finance virtual assistant.
+            Host of the F5 AI Gateway running next to the Arcadia app. The server
+            always calls port 8483 (unless one is given) and path
+            /v1/chat/completions. Scheme defaults to http://.
+          example: http://aigw
 
     ChatRequest:
       type: object
@@ -387,26 +375,17 @@ components:
         reply:
           type: string
           description: >
-            Natural-language reply from Aria. Present on every 200 response,
-            including blocked replies (see `blocked` field).
+            Natural-language reply from Aria. Present on every 200 response.
           example: Your savings account (FR7601234001002) currently holds €35,200.00.
         configured:
           type: boolean
           description: >
-            False when no LLM URL has been configured yet (reply will contain
-            a setup prompt). True in all other cases, including errors and
-            blocked responses.
+            False when no AI GW URL has been configured yet (reply will contain
+            a setup prompt). True in all other cases, including errors.
           example: true
-        blocked:
-          type: boolean
-          description: >
-            Present and true when F5 AI Security (CalypsoAI) blocked either
-            the user prompt or the LLM response. The `reply` field contains
-            the shield message shown to the user.
-          example: false
         error:
           type: string
-          description: Present only when the LLM call or a scan failed.
+          description: Present only when the AI Gateway call failed.
 
     Error:
       type: object
@@ -1133,10 +1112,10 @@ paths:
   /api/config:
     get:
       tags: [Configuration]
-      summary: Get current LLM configuration
+      summary: Get current F5 AI Gateway configuration
       description: >
-        Returns stored LLM settings. The API token is masked in the response
-        (first 6 + last 4 characters).
+        Returns the stored AI GW URL. The virtual key is never stored on the
+        server and is therefore never returned.
       operationId: getConfig
       security:
         - BearerAuth: []
@@ -1156,13 +1135,12 @@ paths:
 
     post:
       tags: [Configuration]
-      summary: Save LLM configuration
+      summary: Save F5 AI Gateway configuration
       description: |
-        Upserts one or more LLM configuration keys. Only keys present in the
-        request body are updated; omitted keys are left unchanged.
-        NOTE: llm_token is NOT accepted by this endpoint. The LLM API token is stored
+        Saves the AI GW URL. Only `aigw_url` is accepted; other keys are ignored.
+        NOTE: the virtual key is NOT accepted by this endpoint. It is stored
         exclusively in the browser (localStorage) and forwarded per chat-request via
-        the X-LLM-Token header — it is never persisted on the server.
+        the X-AIGW-Virtual-Key header — it is never persisted on the server.
       operationId: saveConfig
       security:
         - BearerAuth: []
@@ -1173,17 +1151,10 @@ paths:
             schema:
               $ref: "#/components/schemas/ConfigRequest"
             examples:
-              azure:
-                summary: Azure OpenAI full endpoint
+              aigw:
+                summary: AI Gateway next to the Arcadia app
                 value:
-                  llm_url: https://dierick-openai.openai.azure.com/openai/deployments/gpt-4o-mini/chat/completions?api-version=2025-01-01-preview
-                  llm_model: gpt-4o-mini
-                  chatbot_system_prompt: You are Aria, a helpful Arcadia Finance virtual assistant.
-              openai:
-                summary: Standard OpenAI base URL
-                value:
-                  llm_url: https://api.openai.com
-                  llm_model: gpt-4o
+                  aigw_url: http://aigw
       responses:
         "200":
           description: Configuration saved
@@ -1205,12 +1176,13 @@ paths:
   /api/chat:
     post:
       tags: [Chatbot]
-      summary: Chat with Aria (LLM proxy with tool calling)
+      summary: Chat with Aria (F5 AI Gateway with tool calling)
       description: |
-        Sends a conversation to the configured LLM and returns Aria's reply.
+        Sends a conversation to the F5 AI Gateway and returns Aria's reply.
+        The request leaves the Arcadia pod and goes directly to the gateway at
+        `<aigw_url>:8483/v1/chat/completions` (OpenAI-compatible), authenticated with
+        `Authorization: Bearer <virtual key>`.
         The system prompt is prepended automatically from `app_config.chatbot_system_prompt`.
-        Supported backends: Azure OpenAI, OpenAI, Ollama, LM Studio, vLLM — any server
-        compatible with `/v1/chat/completions` and OpenAI-style function / tool calling.
 
         **Tool calling — CHAT_TOOLS**
 
@@ -1225,37 +1197,22 @@ paths:
           server-side; the LLM cannot request another user's balances.
 
         When a tool is called, the server executes it, appends the result to the
-        conversation, and makes a second LLM call to produce the final reply.
+        conversation, and makes a second gateway call to produce the final reply.
         The browser always receives only the final natural-language reply.
 
-        **F5 AI Security (CalypsoAI) guardrails** (optional)
-
-        When `calypso_enabled` is true and `X-F5AISEC-Token` is present, the
-        user prompt is scanned before the first LLM call and the final reply is
-        scanned after. If either scan does not return `cleared`, a 200 response
-        is returned with `blocked: true` and a shield message in `reply`.
-
-        **Browser-only token headers** (never persisted server-side):
-        `X-LLM-Token` (LLM API key) and `X-F5AISEC-Token` (CalypsoAI token).
+        **Browser-only header** (never persisted server-side):
+        `X-AIGW-Virtual-Key` (F5 AI Gateway virtual key).
       operationId: chat
       security:
         - BearerAuth: []
       parameters:
-        - name: X-LLM-Token
+        - name: X-AIGW-Virtual-Key
           in: header
           required: false
           description: >
-            LLM API token stored in browser localStorage. Forwarded per-request
-            and used only in-memory to authenticate the outbound LLM call.
-            Never written to the database or disk.
-          schema:
-            type: string
-        - name: X-F5AISEC-Token
-          in: header
-          required: false
-          description: >
-            F5 AI Security (CalypsoAI) token stored in browser localStorage.
-            Required only when `calypso_enabled` is true. Used only in-memory.
+            F5 AI Gateway virtual key stored in browser localStorage. Forwarded
+            per-request and used only in-memory as `Authorization: Bearer <key>`
+            on the outbound gateway call. Never written to the database or disk.
           schema:
             type: string
       requestBody:
@@ -1292,9 +1249,8 @@ paths:
       responses:
         "200":
           description: >
-            Aria's reply. Also returned (with `blocked: true`) when F5 AI Security
-            blocks the prompt or response, and (with `configured: false`) when no
-            LLM URL has been configured.
+            Aria's reply. Also returned (with `configured: false`) when no
+            AI GW URL has been configured.
           content:
             application/json:
               schema:
@@ -1310,16 +1266,10 @@ paths:
                   value:
                     reply: "F5 Inc. (FFIV) is currently trading at $285.42, up $3.67 (+1.30%) today."
                     configured: true
-                blocked:
-                  summary: F5 AI Security blocked the prompt or response
-                  value:
-                    reply: "🛡️ Your message was blocked by F5 AI Security."
-                    blocked: true
-                    configured: true
                 not_configured:
-                  summary: LLM URL not yet configured
+                  summary: AI GW URL not yet configured
                   value:
-                    reply: "I'm not configured yet. Please go to Settings > LLM Config and enter your LLM URL and API token."
+                    reply: "I'm not configured yet. Please go to Settings > F5 AI Gateway and enter the AI GW URL and your Virtual key."
                     configured: false
         "401":
           description: Not authenticated
@@ -1328,13 +1278,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "502":
-          description: LLM backend error or F5 AI Security scan failure
+          description: AI Gateway error (unreachable, auth failure, policy block)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "504":
-          description: LLM request timed out (60 s limit)
+          description: AI Gateway request timed out (60 s limit)
           content:
             application/json:
               schema:

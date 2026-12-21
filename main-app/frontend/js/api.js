@@ -8,11 +8,12 @@
  *  - Session cookie is also sent (credentials: "include") so browser-based auth
  *    works as a fallback during page navigation.
  *
- * LLM token strategy:
- *  - The LLM API token is stored exclusively in the browser under "arcadia_llm_token"
- *    (localStorage). It is NEVER sent to or stored on the app server / database.
- *  - For each chat request the token is forwarded to the server via the
- *    "X-LLM-Token" header so the server can proxy the LLM call in-memory.
+ * F5 AI Gateway virtual key strategy:
+ *  - The virtual key is stored exclusively in the browser under "arcadia_aigw_virtual_key"
+ *    (localStorage). It is NEVER stored on the app server / database.
+ *  - For each chat request the key is forwarded to the server via the
+ *    "X-AIGW-Virtual-Key" header so the server can call the AI Gateway in-memory
+ *    (as "Authorization: Bearer <virtual-key>").
  *    The server discards the value immediately after the outbound request completes.
  */
 
@@ -35,46 +36,25 @@ function _clearJwt() {
   localStorage.removeItem("arcadia_jwt");
 }
 
-// ── LLM token helpers (browser-only, never touches the server) ─────────────────
+// ── F5 AI Gateway virtual key helpers (browser-only, never touches the server) ─
 
-/** Read the LLM API token from the browser, if any. */
-function _getLlmToken() {
-  return localStorage.getItem("arcadia_llm_token") || null;
+/** Read the F5 AI Gateway virtual key from the browser, if any. */
+function _getAigwVirtualKey() {
+  return localStorage.getItem("arcadia_aigw_virtual_key") || null;
 }
 
-/** Persist the LLM API token in the browser only. */
-function _setLlmToken(token) {
-  if (token) {
-    localStorage.setItem("arcadia_llm_token", token);
+/** Persist the F5 AI Gateway virtual key in the browser only. */
+function _setAigwVirtualKey(key) {
+  if (key) {
+    localStorage.setItem("arcadia_aigw_virtual_key", key);
   } else {
-    localStorage.removeItem("arcadia_llm_token");
+    localStorage.removeItem("arcadia_aigw_virtual_key");
   }
 }
 
-/** Remove the LLM API token from the browser. */
-function _clearLlmToken() {
-  localStorage.removeItem("arcadia_llm_token");
-}
-
-// ── F5 AI Security token helpers (browser-only, never touches the server) ──────
-
-/** Read the F5 AI Security (CalypsoAI) token from the browser, if any. */
-function _getF5AiSecToken() {
-  return localStorage.getItem("arcadia_f5aisec_token") || null;
-}
-
-/** Persist the F5 AI Security token in the browser only. */
-function _setF5AiSecToken(token) {
-  if (token) {
-    localStorage.setItem("arcadia_f5aisec_token", token);
-  } else {
-    localStorage.removeItem("arcadia_f5aisec_token");
-  }
-}
-
-/** Remove the F5 AI Security token from the browser. */
-function _clearF5AiSecToken() {
-  localStorage.removeItem("arcadia_f5aisec_token");
+/** Remove the F5 AI Gateway virtual key from the browser. */
+function _clearAigwVirtualKey() {
+  localStorage.removeItem("arcadia_aigw_virtual_key");
 }
 
 // ── Core fetch wrapper ────────────────────────────────────────────────────────
@@ -122,7 +102,7 @@ const API = {
     apiFetch("/api/token", { method: "POST", body: JSON.stringify({ username, password }) })
       .then(data => { _setJwt(data.access_token); return data; }),
 
-  /** Sign out: clears the server session and removes the app JWT (LLM token kept). */
+  /** Sign out: clears the server session and removes the app JWT (AI Gateway virtual key kept). */
   logout: () =>
     apiFetch("/api/logout", { method: "POST" })
       .finally(() => _clearJwt()),
@@ -152,16 +132,13 @@ const API = {
 
   /**
    * Send a chat message to Aria.
-   * The LLM token is read from localStorage and forwarded as the X-LLM-Token header.
-   * The F5 AI Security token is read from localStorage and forwarded as X-F5AISEC-Token.
-   * Both are used only in-memory on the server — never stored.
+   * The F5 AI Gateway virtual key is read from localStorage and forwarded as the
+   * X-AIGW-Virtual-Key header. The server uses it only in-memory — never stored.
    */
   chat: (messages) => {
-    const llmToken    = _getLlmToken();
-    const f5AiSecToken = _getF5AiSecToken();
+    const virtualKey = _getAigwVirtualKey();
     const extraHeaders = {
-      ...(llmToken     ? { "X-LLM-Token":     llmToken }     : {}),
-      ...(f5AiSecToken ? { "X-F5AISEC-Token": f5AiSecToken } : {}),
+      ...(virtualKey ? { "X-AIGW-Virtual-Key": virtualKey } : {}),
     };
     return apiFetch("/api/chat", {
       method: "POST",
@@ -170,21 +147,13 @@ const API = {
     });
   },
 
-  // ── LLM token (browser-only) ──────────────────────────────────────────────
-  /** Save the LLM API token to browser localStorage only — never sent to the server. */
-  saveLlmToken:  (token) => _setLlmToken(token),
-  /** Read the LLM API token from browser localStorage. */
-  getLlmToken:   ()      => _getLlmToken(),
-  /** Remove the LLM API token from browser localStorage. */
-  clearLlmToken: ()      => _clearLlmToken(),
-
-  // ── F5 AI Security token (browser-only) ───────────────────────────────────
-  /** Save the F5 AI Security token to browser localStorage only — never sent to the server. */
-  saveF5AiSecToken:  (token) => _setF5AiSecToken(token),
-  /** Read the F5 AI Security token from browser localStorage. */
-  getF5AiSecToken:   ()      => _getF5AiSecToken(),
-  /** Remove the F5 AI Security token from browser localStorage. */
-  clearF5AiSecToken: ()      => _clearF5AiSecToken(),
+  // ── F5 AI Gateway virtual key (browser-only) ──────────────────────────────
+  /** Save the virtual key to browser localStorage only — never persisted on the server. */
+  saveAigwVirtualKey:  (key) => _setAigwVirtualKey(key),
+  /** Read the virtual key from browser localStorage. */
+  getAigwVirtualKey:   ()    => _getAigwVirtualKey(),
+  /** Remove the virtual key from browser localStorage. */
+  clearAigwVirtualKey: ()    => _clearAigwVirtualKey(),
 
   // ── Stocks ────────────────────────────────────────────────────────────────
   /** Get a live quote for a ticker symbol, e.g. "AAPL" */
@@ -205,7 +174,5 @@ const API = {
 window.API = API;
 // Expose JWT helpers for debugging / Postman-like usage from the console
 window._arcadiaJwt = { get: _getJwt, set: _setJwt, clear: _clearJwt };
-// Expose LLM token helpers for debugging from the console
-window._arcadiaLlmToken = { get: _getLlmToken, set: _setLlmToken, clear: _clearLlmToken };
-// Expose F5 AI Security token helpers for debugging from the console
-window._arcadiaF5AiSecToken = { get: _getF5AiSecToken, set: _setF5AiSecToken, clear: _clearF5AiSecToken };
+// Expose F5 AI Gateway virtual key helpers for debugging from the console
+window._arcadiaAigwVirtualKey = { get: _getAigwVirtualKey, set: _setAigwVirtualKey, clear: _clearAigwVirtualKey };

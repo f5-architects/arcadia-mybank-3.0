@@ -1,12 +1,12 @@
 /**
- * config.js – LLM + F5 AI Security configuration page for Arcadia Finance
+ * config.js – F5 AI Gateway configuration page for Arcadia Finance
  *
- * Token storage model (applied to BOTH the LLM token and the F5 AI Security token):
- *  - Secrets are stored exclusively in the browser (localStorage) via API.saveLlmToken()
- *    / API.saveF5AiSecToken(). They are NEVER sent to or persisted on the app server.
- *  - Non-secret fields (URLs, model, system prompt, calypso_enabled toggle) are saved
- *    server-side in app_config as before.
- *  - Masked hints shown in the UI are computed locally from localStorage.
+ * Two settings only:
+ *  - AI GW URL   : non-secret, saved server-side in app_config (aigw_url).
+ *                  The server targets <host>:8483/v1/chat/completions directly.
+ *  - Virtual key : secret, stored exclusively in the browser (localStorage) via
+ *                  API.saveAigwVirtualKey(). It is NEVER sent to or persisted on the app server
+ *                  except as a per-request header used in-memory for the outbound call.
  */
 document.addEventListener("DOMContentLoaded", async () => {
   // Auth guard
@@ -16,83 +16,59 @@ document.addEventListener("DOMContentLoaded", async () => {
     await API.logout(); window.location.href = "/";
   });
 
-  const form        = document.getElementById("config-form");
-  const resultEl    = document.getElementById("config-result");
-  const tokenMasked = document.getElementById("token-masked");
-  const statusDot   = document.getElementById("llm-status");
+  const form      = document.getElementById("config-form");
+  const resultEl  = document.getElementById("config-result");
+  const keyMasked = document.getElementById("key-masked");
+  const statusDot = document.getElementById("llm-status");
 
-  const f5Form          = document.getElementById("f5aisec-form");
-  const f5ResultEl      = document.getElementById("f5aisec-result");
-  const f5TokenMasked   = document.getElementById("calypso-token-masked");
-
-  /** Return a masked hint string for any token (first 6 + last 4), or "" if absent. */
+  /** Return a masked hint string for a key (first 6 + last 4), or "" if absent. */
   function _mask(tok) {
     if (!tok) return "";
     return tok.length > 12 ? tok.slice(0, 6) + "..." + tok.slice(-4) : "****";
   }
 
-  // Load current config — non-secret fields come from the server; tokens are local-only.
+  // Load current config — the URL comes from the server; the virtual key is local-only.
   async function loadConfig() {
     try {
       const cfg = await API.getConfig();
+      document.getElementById("aigw-url").value = cfg.aigw_url || "";
 
-      // ── LLM section ───────────────────────────────────────────────────────
-      document.getElementById("llm-url").value   = cfg.llm_url   || "";
-      document.getElementById("llm-model").value = cfg.llm_model || "gpt-4o";
-      document.getElementById("chatbot-system-prompt").value = cfg.chatbot_system_prompt || "";
-
-      const llmMasked = _mask(API.getLlmToken());
-      if (tokenMasked) {
-        tokenMasked.textContent = llmMasked
-          ? `Current token: ${llmMasked} (stored in browser)`
-          : "No token stored in browser";
+      const masked = _mask(API.getAigwVirtualKey());
+      if (keyMasked) {
+        keyMasked.textContent = masked
+          ? `Current key: ${masked} (stored in browser)`
+          : "No virtual key stored in browser";
       }
       if (statusDot) {
-        const configured = !!(cfg.llm_url && llmMasked);
-        statusDot.textContent = configured ? "🟢 LLM Configured" : "🔴 Not Configured";
-      }
-
-      // ── F5 AI Security section ────────────────────────────────────────────
-      const calypsoEnabledEl = document.getElementById("calypso-enabled");
-      const calypsoUrlEl     = document.getElementById("calypso-url");
-
-      if (calypsoEnabledEl) calypsoEnabledEl.checked = !!cfg.calypso_enabled;
-      if (calypsoUrlEl)     calypsoUrlEl.value        = cfg.calypso_url || "https://www.us1.calypsoai.app";
-
-      const f5Masked = _mask(API.getF5AiSecToken());
-      if (f5TokenMasked) {
-        f5TokenMasked.textContent = f5Masked
-          ? `Current token: ${f5Masked} (stored in browser)`
-          : "No token stored in browser";
+        const configured = !!(cfg.aigw_url && masked);
+        statusDot.textContent = configured ? "🟢 AI Gateway Configured" : "🔴 Not Configured";
       }
     } catch { /* ignore */ }
   }
 
   await loadConfig();
 
-  // ── LLM config form ───────────────────────────────────────────────────────
+  // ── F5 AI Gateway form ────────────────────────────────────────────────────
   form?.addEventListener("submit", async e => {
     e.preventDefault();
     const btn = form.querySelector("button[type=submit]");
     btn.disabled = true;
     btn.textContent = "Saving…";
 
-    // Non-secret settings persisted server-side.
+    // Non-secret setting persisted server-side.
     const payload = {
-      llm_url:               document.getElementById("llm-url").value.trim(),
-      llm_model:             document.getElementById("llm-model").value.trim(),
-      chatbot_system_prompt: document.getElementById("chatbot-system-prompt").value.trim(),
+      aigw_url: document.getElementById("aigw-url").value.trim(),
     };
 
-    // LLM token — browser localStorage only, never in the server payload.
-    const llmTokenInput = document.getElementById("llm-token").value.trim();
-    if (llmTokenInput) API.saveLlmToken(llmTokenInput);
+    // Virtual key — browser localStorage only, never in the server config payload.
+    const keyInput = document.getElementById("aigw-virtual-key").value.trim();
+    if (keyInput) API.saveAigwVirtualKey(keyInput);
 
     try {
       await API.saveConfig(payload);
       resultEl.textContent = "✅ Configuration saved successfully!";
       resultEl.className   = "mt-md text-success";
-      document.getElementById("llm-token").value = "";
+      document.getElementById("aigw-virtual-key").value = "";
       await loadConfig();
     } catch (err) {
       resultEl.textContent = `❌ ${err?.data?.error || "Save failed."}`;
@@ -100,38 +76,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     } finally {
       btn.disabled = false;
       btn.textContent = "Save Configuration";
-    }
-  });
-
-  // ── F5 AI Security form ───────────────────────────────────────────────────
-  f5Form?.addEventListener("submit", async e => {
-    e.preventDefault();
-    const btn = f5Form.querySelector("button[type=submit]");
-    btn.disabled = true;
-    btn.textContent = "Saving…";
-
-    // Non-secret settings (toggle + URL) persisted server-side.
-    const payload = {
-      calypso_enabled: document.getElementById("calypso-enabled").checked,
-      calypso_url:     document.getElementById("calypso-url").value.trim(),
-    };
-
-    // F5 AI Security token — browser localStorage only, never in the server payload.
-    const f5TokenInput = document.getElementById("calypso-token").value.trim();
-    if (f5TokenInput) API.saveF5AiSecToken(f5TokenInput);
-
-    try {
-      await API.saveConfig(payload);
-      f5ResultEl.textContent = "✅ F5 AI Security settings saved!";
-      f5ResultEl.className   = "mt-md text-success";
-      document.getElementById("calypso-token").value = "";
-      await loadConfig();
-    } catch (err) {
-      f5ResultEl.textContent = `❌ ${err?.data?.error || "Save failed."}`;
-      f5ResultEl.className   = "mt-md text-error";
-    } finally {
-      btn.disabled = false;
-      btn.textContent = "Save F5 AI Security Settings";
     }
   });
 

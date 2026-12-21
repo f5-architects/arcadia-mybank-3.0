@@ -35,98 +35,42 @@
       <div class="section-header mb-lg">
         <div>
           <div class="section-title" style="font-size:1.6rem">Settings</div>
-          <div class="section-subtitle">Configure the AI assistant and application preferences</div>
+          <div class="section-subtitle">Configure the AI assistant (F5 AI Gateway)</div>
         </div>
         <div id="llm-status" style="font-size:0.85rem;font-weight:600">&#128308; Not Configured</div>
       </div>
 
-      <!-- LLM Config -->
+      <!-- F5 AI Gateway Config -->
       <div class="config-section">
         <div class="config-section-title">
           <span style="display:flex;align-items:center;gap:8px">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--f5-cyber-coral)" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
-            AI Chatbot — LLM Configuration
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--f5-cyber-coral)" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            AI Chatbot — F5 AI Gateway
           </span>
         </div>
         <div class="config-section-desc">
-          Configure your OpenAI-compatible LLM endpoint. Aria will use these settings for all chat interactions.
-          Accepts a base URL <em>or</em> a full endpoint URL (Azure OpenAI, etc.).
+          Aria sends every prompt directly to the <strong>F5 AI Gateway</strong> running next to the Arcadia app.
+          The request goes to <code>&lt;AI GW URL&gt;:8483/v1/chat/completions</code>.
         </div>
 
         <form id="config-form">
           <div class="form-group">
-            <label class="form-label">LLM URL</label>
-            <input class="form-input" id="llm-url" type="url" placeholder="https://api.openai.com  –or–  https://<resource>.openai.azure.com/openai/deployments/<model>/chat/completions?api-version=…"/>
+            <label class="form-label">AI GW URL</label>
+            <input class="form-input" id="aigw-url" type="text" placeholder="http://aigw.&lt;namespace&gt;.svc"/>
             <div class="text-sm text-muted mt-sm">
-              <strong>Base URL</strong> (OpenAI / Ollama / LM Studio): e.g. <code style="color:var(--f5-cyber-coral)">https://api.openai.com</code> — <code>/v1/chat/completions</code> is appended automatically.<br/>
-              <strong>Full endpoint</strong> (Azure OpenAI): paste the complete URL including deployment path and <code>?api-version=</code> — it is used as-is. Azure API key is sent as <code>api-key</code> header automatically.
+              Host of the AI Gateway, e.g. <code style="color:var(--f5-cyber-coral)">http://aigw</code> — port <code>8483</code> and path <code>/v1/chat/completions</code> are added automatically.
             </div>
           </div>
           <div class="form-group">
-            <label class="form-label">API Token / Bearer Key</label>
-            <input class="form-input" id="llm-token" type="password" placeholder="sk-… (leave blank to keep current)"/>
-            <div id="token-masked" class="text-sm text-muted mt-sm">No token stored in browser</div>
-            <div class="text-sm text-muted mt-sm">🔒 Stored in your browser only (localStorage) — never sent to or saved on the server.</div>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Model Name</label>
-            <input class="form-input" id="llm-model" type="text" placeholder="gpt-4o"/>
-            <div class="text-sm text-muted mt-sm">e.g. gpt-4o, gpt-3.5-turbo, llama3, mistral…</div>
-          </div>
-          <div class="form-group">
-            <label class="form-label">System Prompt</label>
-            <textarea class="form-input" id="chatbot-system-prompt" rows="4" style="resize:vertical" placeholder="You are Aria, a helpful Arcadia Finance virtual assistant…"></textarea>
+            <label class="form-label">Virtual key</label>
+            <input class="form-input" id="aigw-virtual-key" type="password" placeholder="(leave blank to keep current)"/>
+            <div id="key-masked" class="text-sm text-muted mt-sm">No virtual key stored in browser</div>
+            <div class="text-sm text-muted mt-sm">🔒 Stored in your browser only (localStorage) — never saved on the server. Sent to the AI Gateway as <code>Authorization: Bearer &lt;virtual key&gt;</code>.</div>
           </div>
           <div id="config-result" class="mt-md"></div>
           <div class="flex gap-md mt-lg" style="flex-wrap:wrap">
             <button type="submit" class="btn btn-primary">Save Configuration</button>
             <a href="/dashboard.html" class="btn btn-ghost">Back to Dashboard</a>
-          </div>
-        </form>
-      </div>
-
-      <!-- F5 AI Security Guardrails -->
-      <div class="config-section" style="margin-top:var(--space-lg)">
-        <div class="config-section-title">
-          <span style="display:flex;align-items:center;gap:8px">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--f5-cyber-coral)" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            F5 AI Security — Guardrails
-          </span>
-        </div>
-        <div class="config-section-desc">
-          Optionally route every prompt and LLM response through <strong>F5 AI Security (CalypsoAI)</strong> for real-time scanning.
-          Unsafe content is blocked before it reaches the model or the user.
-        </div>
-
-        <form id="f5aisec-form">
-          <!-- Enable toggle -->
-          <div class="form-group">
-            <div class="toggle-row">
-              <span class="toggle-label">Enable F5 AI Security Guardrails</span>
-              <label class="switch">
-                <input type="checkbox" id="calypso-enabled"/>
-                <span class="switch-slider"></span>
-              </label>
-            </div>
-          </div>
-
-          <!-- URL -->
-          <div class="form-group">
-            <label class="form-label">F5 AI Security URL</label>
-            <input class="form-input" id="calypso-url" type="url" placeholder="https://www.us1.calypsoai.app"/>
-          </div>
-
-          <!-- Token (browser-only) -->
-          <div class="form-group">
-            <label class="form-label">F5 AI Security Token</label>
-            <input class="form-input" id="calypso-token" type="password" placeholder="(leave blank to keep current)"/>
-            <div id="calypso-token-masked" class="text-sm text-muted mt-sm">No token stored in browser</div>
-            <div class="text-sm text-muted mt-sm">🔒 Stored in your browser only (localStorage) — never sent to or saved on the server.</div>
-          </div>
-
-          <div id="f5aisec-result" class="mt-md"></div>
-          <div class="flex gap-md mt-lg" style="flex-wrap:wrap">
-            <button type="submit" class="btn btn-primary">Save F5 AI Security Settings</button>
           </div>
         </form>
       </div>
@@ -137,7 +81,7 @@
           <span style="font-size:1.3rem">&#9888;&#65039;</span>
           <div>
             <div style="font-weight:600;margin-bottom:4px;color:var(--status-warning)">Security Demo Notice</div>
-            <div class="text-sm text-muted">This application is intentionally configured with known vulnerabilities for F5 WAF demonstration purposes. The LLM token is stored in your browser (localStorage) only — it is never persisted in the database or on the server. <strong>Do not use real credentials in a production environment.</strong></div>
+            <div class="text-sm text-muted">This application is intentionally configured with known vulnerabilities for F5 WAF demonstration purposes. The AI Gateway virtual key is stored in your browser (localStorage) only — it is never persisted in the database or on the server. <strong>Do not use real credentials in a production environment.</strong></div>
           </div>
         </div>
       </div>

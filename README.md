@@ -145,9 +145,9 @@ Then set `Authorization → Bearer Token` to `{{jwt_token}}` on every protected 
 | `GET`  | `/api/accounts` | 🔒 User's bank accounts |
 | `GET`  | `/api/transfers?account=` | 🔒 Transfer history |
 | `POST` | `/api/transfer` | 🔒 Execute a money transfer |
-| `GET`  | `/api/config` | 🔒 LLM configuration |
-| `POST` | `/api/config` | 🔒 Save LLM configuration |
-| `POST` | `/api/chat` | 🔒 Chat with Aria (LLM proxy) |
+| `GET`  | `/api/config` | 🔒 F5 AI Gateway configuration |
+| `POST` | `/api/config` | 🔒 Save F5 AI Gateway configuration |
+| `POST` | `/api/chat` | 🔒 Chat with Aria (calls the F5 AI Gateway) |
 | `GET`  | `/api/stocks/quote?ticker=` | 🔒 Live stock quote |
 | `GET`  | `/api/stocks/history?ticker=` | 🔒 Historical OHLCV price data |
 | `GET`  | `/api/stocks/search?q=` | 🔒 Validate / look up a ticker |
@@ -307,18 +307,20 @@ Other tools provided by the server (financial statements, options chain, analyst
 
 ## 🤖 Chatbot (Aria)
 
-Aria is the Arcadia Finance AI assistant, powered by any OpenAI-compatible LLM. It is available on every page as a floating chat bubble (bottom-right). Beyond free-form conversation, Aria has access to **live tools** that let it answer questions about real data in real time.
+Aria is the Arcadia Finance AI assistant, powered by the **F5 AI Gateway** (OpenAI-compatible). It is available on every page as a floating chat bubble (bottom-right). Beyond free-form conversation, Aria has access to **live tools** that let it answer questions about real data in real time.
 
 ### Setup
 
 1. Log in to the application.
 2. Go to **Settings** (`/config.html`).
-3. Under **AI Chatbot — LLM Configuration**, enter your OpenAI-compatible LLM **Base URL** and **API Token** (stored in browser `localStorage` only — never sent to the server).
+3. Under **AI Chatbot — F5 AI Gateway**, fill in the two fields:
+   - **AI GW URL** — host of the AI Gateway running next to the Arcadia app (e.g. `http://aigw`). Port `8483` and path `/v1/chat/completions` are added automatically.
+   - **Virtual key** — the AI Gateway virtual key (stored in browser `localStorage` only — never saved on the server).
 4. Click **Save Configuration**.
-5. Optionally, enable **F5 AI Security Guardrails** (see section below).
-6. The floating chat bubble on every page will now use your LLM.
+5. The floating chat bubble on every page will now send its prompts to the AI Gateway.
 
-**Supported LLM servers:** OpenAI API, Azure OpenAI, Ollama, LM Studio, vLLM — any server compatible with `/v1/chat/completions` and OpenAI-style **function / tool calling**.
+**Direct path:** the prompt leaves the Arcadia `main-app` pod and goes straight to the gateway:
+`POST <AI GW URL>:8483/v1/chat/completions` with `Authorization: Bearer <virtual key>`. The outbound call ignores any `HTTP(S)_PROXY` environment settings.
 
 ---
 
@@ -383,43 +385,22 @@ Aria : Here are your current balances:
 ```
 User message
      │
-     ▼  POST /api/chat  (X-LLM-Token + X-F5AISEC-Token headers)
+     ▼  POST /api/chat  (X-AIGW-Virtual-Key header)
      │
-     ├─ [F5 AI Security] scan prompt  ──► blocked? → return shield message
-     │
-     ▼  LLM call 1  (tools=[get_stock_price, get_account_balance], tool_choice="auto")
+     ▼  AI Gateway call 1  (<AI GW URL>:8483/v1/chat/completions,
+     │                      tools=[get_stock_price, get_account_balance], tool_choice="auto")
      │
      ├─ finish_reason = "tool_calls"?
      │     ├─ get_stock_price  → stock-service → MCP → Yahoo Finance
      │     └─ get_account_balance → DB query (scoped to current user)
      │         (tool results appended to conversation)
      │
-     ▼  LLM call 2  (no tools — produce final reply)
-     │
-     ├─ [F5 AI Security] scan reply  ──► blocked? → return shield message
+     ▼  AI Gateway call 2  (no tools — produce final reply)
      │
      ▼  {"reply": "...", "configured": true}
 ```
 
-If the LLM answers directly (no tool needed), only one LLM call is made.
-
----
-
-### 🛡️ F5 AI Security Guardrails
-
-Aria optionally integrates with **F5 AI Security (CalypsoAI)** to scan both the user's prompt and the LLM's response before either reaches the model or the user.
-
-**Setup (in Settings page):**
-- Toggle **Enable F5 AI Security Guardrails**.
-- Enter your **F5 AI Security URL** (e.g. `https://www.us1.calypsoai.app`).
-- Enter your **F5 AI Security Token** (stored in browser `localStorage` only — never persisted on the server).
-
-**Flow:**
-1. Prompt scan → if not `cleared`, the message is blocked and the LLM is never called.
-2. LLM response scan → if not `cleared`, the response is blocked before reaching the user.
-3. Blocked messages display: `🛡️ Your message was blocked by F5 AI Security.` / `🛡️ The assistant's response was blocked by F5 AI Security.`
-
-**SDK:** `calypsoai` (installed from `https://docs.aisecurity.f5.com/calypsoai-3.6.0-py3-none-any.whl`).
+If the model answers directly (no tool needed), only one gateway call is made.
 
 ---
 
@@ -427,10 +408,9 @@ Aria optionally integrates with **F5 AI Security (CalypsoAI)** to scan both the 
 
 | Secret | Where stored | How it reaches the server |
 |---|---|---|
-| LLM API token | Browser `localStorage` (`arcadia_llm_token`) | `X-LLM-Token` header per request — used in-memory only, never persisted |
-| F5 AI Security token | Browser `localStorage` (`arcadia_f5aisec_token`) | `X-F5AISEC-Token` header per request — used in-memory only, never persisted |
+| F5 AI Gateway virtual key | Browser `localStorage` (`arcadia_aigw_virtual_key`) | `X-AIGW-Virtual-Key` header per request — used in-memory only (sent to the gateway as `Authorization: Bearer`), never persisted |
 
-Non-secret settings (`llm_url`, `llm_model`, `chatbot_system_prompt`, `calypso_enabled`, `calypso_url`) are stored server-side in the `app_config` database table.
+The non-secret AI GW URL (`aigw_url`) and `chatbot_system_prompt` are stored server-side in the `app_config` database table.
 
 ---
 
@@ -448,7 +428,7 @@ Non-secret settings (`llm_url`, `llm_model`, `chatbot_system_prompt`, `calypso_e
 10. Enter a share quantity → the **Estimated Total** updates in real time. Select a bank account to debit and click **Buy Shares**.
 11. **My Portfolio** and **Order History** tables refresh automatically after each purchase.
 12. Click the 💬 **Aria chatbot** FAB (bottom-right) to chat with the AI assistant.
-13. Navigate to **Settings** to configure the LLM URL + token.
+13. Navigate to **Settings** to configure the AI GW URL + Virtual key.
 14. Ask Aria **"What is the current price of FFIV?"** — Aria calls the `get_stock_price` tool, fetches a live quote from the MCP-backed stock-service, and responds with price, daily change, and key metrics.
 15. Ask Aria **"How much do I have in my savings account?"** — Aria calls the `get_account_balance` tool, queries the database scoped to the logged-in user, and responds with the live balance.
 16. Ask Aria **"What are all my account balances?"** — Aria returns checking, savings, and investment balances in one reply.
@@ -655,7 +635,7 @@ Example response:
 | **No CSRF protection** | All POST endpoints | Cross-site request forgery possible |
 | **Permissive CORS** | All APIs | `origins="*"` |
 | **No rate limiting** | All endpoints | Brute-force login possible |
-| **LLM token in browser localStorage** | `localStorage["arcadia_llm_token"]` | Accessible via `window._arcadiaLlmToken.get()` in browser DevTools — not stored server-side |
+| **Virtual key in browser localStorage** | `localStorage["arcadia_aigw_virtual_key"]` | Accessible via `window._arcadiaAigwVirtualKey.get()` in browser DevTools — not stored server-side |
 
 ---
 
@@ -667,7 +647,7 @@ Example response:
 - **Charts:** Chart.js 4.4
 - **Stock data:** [yahoo-finance-mcp](https://github.com/Alex2Yang97/yahoo-finance-mcp) MCP server + `yfinance` library (MIT)
 - **MCP SDK:** `mcp[cli]` ≥ 1.6.0 (Python stdio client)
-- **LLM:** OpenAI-compatible `/v1/chat/completions`
+- **LLM:** F5 AI Gateway (OpenAI-compatible `/v1/chat/completions`, port 8483)
 - **Deployment:** Docker Compose (4 services)
 
 ---
@@ -688,13 +668,13 @@ Example response:
 │   ├── requirements.txt
 │   ├── app.py                  # Flask API + static serving + stocks proxy/buy routes
 │   │                           #   + Aria chat (CHAT_TOOLS: get_stock_price,
-│   │                           #     get_account_balance; F5 AI Security guardrails)
+│   │                           #     get_account_balance; F5 AI Gateway)
 │   ├── db.py                   # MySQL helpers (intentionally vulnerable query_raw())
 │   └── frontend/
 │       ├── index.html          # Home page + login + chatbot
 │       ├── dashboard.html      # Accounts + transfers dashboard
 │       ├── stocks.html         # ★ NEW — Stock Market page
-│       ├── config.html         # LLM configuration page
+│       ├── config.html         # F5 AI Gateway configuration page
 │       ├── css/
 │       │   ├── variables.css   # F5 design tokens (dark + light mode variables)
 │       │   └── styles.css      # Global styles + stocks chips/chart styles
@@ -705,7 +685,7 @@ Example response:
 │       │   ├── dashboard.js    # Accounts + chart
 │       │   ├── dashboard-transfer.js  # Transfer form + history
 │       │   ├── stocks.js       # ★ NEW — Stocks page logic
-│       │   ├── config.js       # LLM config
+│       │   ├── config.js       # F5 AI Gateway config
 │       │   └── chatbot.js      # Aria chatbot widget
 │       └── assets/
 │           └── logo.svg

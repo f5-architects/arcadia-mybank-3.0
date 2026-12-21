@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Generate the Arcadia Finance Postman collection from the OpenAPI spec."""
 import json
+import os
 
-OUTPUT = "/Users/m.dierick/Github/demo-app-f5-2026-claude/postman_collection.json"
+OUTPUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "postman_collection.json")
 
 
 def bearer():
@@ -396,33 +397,30 @@ def build_stocks():
 def build_config():
     get_node = build_request(
         "GET", "/api/config",
-        "Returns the current LLM / chatbot configuration (URL, masked token, model, system prompt)."
+        "Returns the current F5 AI Gateway configuration (AI GW URL). The virtual key is never stored server-side."
     )
     update_node = build_request(
         "POST", "/api/config",
-        "Updates the LLM configuration used by the Aria chatbot. All fields are optional. "
-        "NOTE: llm_token is NOT accepted here — the LLM API token is stored exclusively in the "
-        "browser (localStorage) and forwarded per-request via the X-LLM-Token header.",
+        "Saves the F5 AI Gateway URL used by the Aria chatbot (port 8483 and path "
+        "/v1/chat/completions are added automatically). "
+        "NOTE: the virtual key is NOT accepted here — it is stored exclusively in the "
+        "browser (localStorage) and forwarded per-request via the X-AIGW-Virtual-Key header.",
         body={
-            "llm_url":           "https://api.openai.com",
-            "llm_model":         "gpt-4o",
-            "llm_system_prompt": "You are Aria, the Arcadia Finance AI assistant."
+            "aigw_url": "http://aigw"
         }
     )
     return {
         "name": "Configuration",
-        "description": "LLM / chatbot configuration",
+        "description": "F5 AI Gateway / chatbot configuration",
         "item": [
-            make_item("Get LLM Config  GET /api/config", get_node, [
-                make_resp("200 - LLM config", 200, "OK", {
-                    "llm_url": "https://api.openai.com",
-                    "llm_model": "gpt-4o",
-                    "llm_system_prompt": "You are Aria, the Arcadia Finance AI assistant."
+            make_item("Get AI Gateway Config  GET /api/config", get_node, [
+                make_resp("200 - AI Gateway config", 200, "OK", {
+                    "aigw_url": "http://aigw"
                 }, get_node["request"]),
                 make_resp("401 - Not authenticated", 401, "Unauthorized",
                           {"error": "Missing or invalid token"}, get_node["request"])
             ]),
-            make_item("Update LLM Config  POST /api/config", update_node, [
+            make_item("Update AI Gateway Config  POST /api/config", update_node, [
                 make_resp("200 - Config updated", 200, "OK",
                           {"message": "Configuration updated"}, update_node["request"]),
                 make_resp("401 - Not authenticated", 401, "Unauthorized",
@@ -437,12 +435,10 @@ def build_config():
 # ---------------------------------------------------------------------------
 
 def _chat_headers():
-    """Standard headers for /api/chat: LLM token + F5 AI Security token."""
+    """Standard header for /api/chat: F5 AI Gateway virtual key."""
     return [
-        {"key": "X-LLM-Token",     "value": "{{llm_token}}",
-         "description": "LLM API key (from browser localStorage — never stored server-side)"},
-        {"key": "X-F5AISEC-Token", "value": "{{f5aisec_token}}",
-         "description": "F5 AI Security (CalypsoAI) token (optional, browser localStorage only)"},
+        {"key": "X-AIGW-Virtual-Key", "value": "{{aigw_virtual_key}}",
+         "description": "F5 AI Gateway virtual key (from browser localStorage — never stored server-side)"},
     ]
 
 
@@ -456,7 +452,7 @@ def build_request_with_extra_headers(method, path, desc, body=None, extra_header
 
 def build_chatbot():
     desc = (
-        "Sends a conversation to the configured LLM and returns Aria's reply.\n"
+        "Sends a conversation to the F5 AI Gateway (<aigw_url>:8483/v1/chat/completions) and returns Aria's reply.\n"
         "The system prompt is prepended automatically from app_config.\n\n"
         "Tool calling (CHAT_TOOLS — tool_choice: 'auto'):\n"
         "  • get_stock_price     — questions about stock price/value/quote\n"
@@ -464,14 +460,11 @@ def build_chatbot():
         "  • get_account_balance — questions about the user's own balance(s)\n"
         "                          → DB query scoped to g.current_user_id\n"
         "                          optional account_type: checking/savings/investment\n\n"
-        "When a tool is called the server executes it and makes a second LLM\n"
+        "When a tool is called the server executes it and makes a second gateway\n"
         "call; the browser receives only the final natural-language reply.\n\n"
-        "F5 AI Security guardrails (optional):\n"
-        "  If calypso_enabled=true and X-F5AISEC-Token is present, the prompt\n"
-        "  and reply are scanned. Blocked → 200 with blocked:true in response.\n\n"
         "Headers:\n"
-        "  X-LLM-Token     — LLM API key (browser localStorage, never persisted)\n"
-        "  X-F5AISEC-Token — CalypsoAI token (browser localStorage, never persisted)"
+        "  X-AIGW-Virtual-Key — F5 AI Gateway virtual key (browser localStorage, never persisted);\n"
+        "                       sent to the gateway as Authorization: Bearer <virtual key>"
     )
 
     # ── Request 1: ask about savings balance (triggers get_account_balance) ──
@@ -495,7 +488,7 @@ def build_chatbot():
         extra_headers=_chat_headers(),
     )
 
-    # ── Request 4: general question (no tool — single LLM round trip) ────────
+    # ── Request 4: general question (no tool — single gateway round trip) ────────
     general_node = build_request_with_extra_headers(
         "POST", "/api/chat", desc,
         body={"messages": [{"role": "user", "content": "What services does Arcadia Finance offer?"}]},
@@ -508,33 +501,22 @@ def build_chatbot():
                 "reply": "Your savings account (FR7601234001002) currently holds €35,200.00.",
                 "configured": True,
             }, node["request"]),
-            make_resp("200 – F5 AI Security blocked prompt", 200, "OK", {
-                "reply": "🛡️ Your message was blocked by F5 AI Security.",
-                "blocked": True,
-                "configured": True,
-            }, node["request"]),
-            make_resp("200 – F5 AI Security blocked response", 200, "OK", {
-                "reply": "🛡️ The assistant's response was blocked by F5 AI Security.",
-                "blocked": True,
-                "configured": True,
-            }, node["request"]),
-            make_resp("200 – LLM not configured", 200, "OK", {
-                "reply": "I'm not configured yet. Please go to Settings > LLM Config and enter your LLM URL and API token.",
+            make_resp("200 – AI Gateway not configured", 200, "OK", {
+                "reply": "I'm not configured yet. Please go to Settings > F5 AI Gateway and enter the AI GW URL and your Virtual key.",
                 "configured": False,
             }, node["request"]),
-            make_resp("502 – LLM backend error", 502, "Bad Gateway",
-                      {"error": "LLM backend returned an error", "configured": True}, node["request"]),
-            make_resp("504 – LLM request timed out", 504, "Gateway Timeout",
-                      {"error": "LLM request timed out (60s limit)", "configured": True}, node["request"]),
+            make_resp("502 – AI Gateway error", 502, "Bad Gateway",
+                      {"error": "AI Gateway returned an error", "configured": True}, node["request"]),
+            make_resp("504 – AI Gateway request timed out", 504, "Gateway Timeout",
+                      {"error": "AI Gateway request timed out", "configured": True}, node["request"]),
         ]
 
     return {
         "name": "Chatbot",
         "description": (
-            "Aria AI assistant — proxies to configured LLM with OpenAI-style tool calling.\n"
+            "Aria AI assistant — calls the F5 AI Gateway directly with OpenAI-style tool calling.\n"
             "Tools: get_stock_price (live stock quote via MCP), "
-            "get_account_balance (user's own DB balances).\n"
-            "Optional F5 AI Security (CalypsoAI) prompt + response scanning."
+            "get_account_balance (user's own DB balances)."
         ),
         "item": [
             make_item(
@@ -584,10 +566,8 @@ def main():
         "variable": [
             {"key": "base_url",      "value": "http://localhost:8080", "type": "string"},
             {"key": "token",         "value": "",                       "type": "string"},
-            {"key": "llm_token",     "value": "",                       "type": "string",
-             "description": "LLM API key — paste here or set via pre-request script. Never persisted server-side."},
-            {"key": "f5aisec_token", "value": "",                       "type": "string",
-             "description": "F5 AI Security (CalypsoAI) token — optional. Never persisted server-side."},
+            {"key": "aigw_virtual_key", "value": "",                  "type": "string",
+             "description": "F5 AI Gateway virtual key — paste here or set via pre-request script. Never persisted server-side."},
         ],
         "auth": bearer(),
         "item": [

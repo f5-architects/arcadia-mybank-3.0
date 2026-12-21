@@ -11,17 +11,15 @@ import datetime
 import functools
 import requests as http_requests
 import jwt
+from urllib.parse import urlsplit
 from flask import Flask, request, jsonify, session, send_from_directory
 from flask_cors import CORS
 import db
 
-# F5 AI Security (CalypsoAI) SDK — optional; app degrades gracefully if not installed.
-try:
-    from calypsoai import CalypsoAI as _CalypsoAI
-    _CALYPSO_AVAILABLE = True
-except ImportError:
-    _CalypsoAI = None
-    _CALYPSO_AVAILABLE = False
+# F5 AI Gateway — sits next to the Arcadia app; prompts go straight to it.
+AIGW_PORT  = 8483
+AIGW_PATH  = "/v1/chat/completions"
+AIGW_MODEL = "gpt-4o"   # model name placed in the OpenAI-style payload; the gateway routes it
 
 TRANSFER_SERVICE_URL = os.environ.get("TRANSFER_SERVICE_URL", "http://transfer-service:8081")
 STOCK_SERVICE_URL    = os.environ.get("STOCK_SERVICE_URL",    "http://stock-service:8082")
@@ -439,7 +437,7 @@ def transfers():
         return jsonify({"error": f"Transfer service unavailable: {str(e)}"}), 503
 
 # ──────────────────────────────────────────────────────────────
-# APP CONFIG (LLM settings)
+# APP CONFIG (F5 AI Gateway settings)
 # ──────────────────────────────────────────────────────────────
 
 @app.route("/api/config", methods=["GET"])
@@ -447,28 +445,19 @@ def transfers():
 def get_config():
     rows = db.query("SELECT config_key, config_value FROM app_config")
     cfg = {r["config_key"]: r["config_value"] for r in rows}
-    # llm_token is stored in the user's browser only — never returned from the server.
-    cfg.pop("llm_token", None)
-    # calypso_token is also browser-only — never returned from the server.
-    cfg.pop("calypso_token", None)
-    # Normalise calypso_enabled to a real boolean for the frontend.
-    cfg["calypso_enabled"] = cfg.get("calypso_enabled", "false").lower() == "true"
-    return jsonify(cfg)
+    # Only expose the non-secret AI Gateway URL. The virtual key lives in the
+    # user's browser only — it is never stored on or returned from the server.
+    return jsonify({"aigw_url": cfg.get("aigw_url", "")})
 
 
 @app.route("/api/config", methods=["POST"])
 @require_auth
 def set_config():
     data = request.get_json(force=True)
-    # Secrets (llm_token, calypso_token) are intentionally excluded:
-    # they must never be persisted on the server.
-    allowed_keys = {"llm_url", "llm_model", "chatbot_system_prompt",
-                    "calypso_enabled", "calypso_url"}
+    # The virtual key is intentionally excluded: it must never be persisted server-side.
+    allowed_keys = {"aigw_url"}
     for key, value in data.items():
         if key in allowed_keys:
-            # Normalise boolean to string for TEXT column.
-            if key == "calypso_enabled":
-                value = "true" if value else "false"
             db.execute(
                 "INSERT INTO app_config (config_key, config_value) VALUES (%s, %s) "
                 "ON DUPLICATE KEY UPDATE config_value = VALUES(config_value)",
@@ -610,29 +599,30 @@ def _get_account_balance(account_type: str = None) -> dict:
         return {"error": f"Could not fetch account balance: {str(e)}"}
 
 
-def _f5_scan_reply(cai, reply: str):
+def _build_aigw_endpoint(raw_url: str) -> str:
     """
-    Run a CalypsoAI response scan on the final LLM reply.
-    Returns (blocked: bool, error_response | None).
+    Build the F5 AI Gateway chat endpoint from the user-supplied AI GW URL.
+
+    The gateway runs next to the Arcadia app, so only the host matters:
+      - scheme defaults to http:// when omitted
+      - port is forced to 8483 when omitted (an explicit port is honoured)
+      - path is always /v1/chat/completions
+    e.g. "aigw" -> "http://aigw:8483/v1/chat/completions"
     """
-    try:
-        response_scan    = cai.scans.scan(reply)
-        response_data    = json.loads(response_scan.model_dump_json())
-        response_outcome = response_data.get("result", {}).get("outcome", "")
-        print(f"[F5 AI Security] response scan outcome: {response_outcome}")
-        if response_outcome != "cleared":
-            return True, jsonify({
-                "reply":      "🛡️ The assistant's response was blocked by F5 AI Security.",
-                "blocked":    True,
-                "configured": True,
-            })
-        return False, None
-    except Exception as e:
-        return True, (jsonify({"error": f"F5 AI Security response scan failed: {str(e)}", "configured": True}), 502)
+    raw = (raw_url or "").strip()
+    if "://" not in raw:
+        raw = "http://" + raw
+    parts  = urlsplit(raw)
+    scheme = parts.scheme or "http"
+    host   = parts.hostname or ""
+    if ":" in host:                      # IPv6 literal
+        host = f"[{host}]"
+    port   = parts.port or AIGW_PORT
+    return f"{scheme}://{host}:{port}{AIGW_PATH}"
 
 
 # ──────────────────────────────────────────────────────────────
-# CHATBOT – proxies to configured LLM (with tool calling)
+# CHATBOT – sends prompts directly to the F5 AI Gateway (with tool calling)
 # ──────────────────────────────────────────────────────────────
 
 @app.route("/api/chat", methods=["POST"])
@@ -641,34 +631,17 @@ def chat():
     rows = db.query("SELECT config_key, config_value FROM app_config")
     cfg = {r["config_key"]: r["config_value"] for r in rows}
 
-    llm_url    = (cfg.get("llm_url") or "").strip()
-    llm_model  = (cfg.get("llm_model") or "gpt-4o").strip()
+    aigw_url   = (cfg.get("aigw_url") or "").strip()
     sys_prompt = cfg.get("chatbot_system_prompt") or "You are Aria, a helpful Arcadia Finance virtual assistant."
 
-    # The LLM token is stored exclusively in the user's browser (localStorage).
-    # The browser sends it per-request via the X-LLM-Token header.
+    # The virtual key is stored exclusively in the user's browser (localStorage).
+    # The browser sends it per-request via the X-AIGW-Virtual-Key header.
     # It is used only in-memory here to build the outbound request — never written to DB or disk.
-    llm_token = (request.headers.get("X-LLM-Token") or "").strip()
+    virtual_key = (request.headers.get("X-AIGW-Virtual-Key") or "").strip()
 
-    # ── F5 AI Security (CalypsoAI) guardrail settings ────────────────────────
-    # calypso_enabled and calypso_url come from app_config (non-secret).
-    # calypso_token is stored exclusively in the user's browser (localStorage)
-    # and forwarded per-request via the X-F5AISEC-Token header — never persisted.
-    calypso_enabled = cfg.get("calypso_enabled", "false").lower() == "true"
-    calypso_url     = (cfg.get("calypso_url") or "").strip()
-    calypso_token   = (request.headers.get("X-F5AISEC-Token") or "").strip()
-
-    # Build the CalypsoAI client in-memory if guardrails are active.
-    cai = None
-    if calypso_enabled and calypso_token and calypso_url and _CALYPSO_AVAILABLE:
-        try:
-            cai = _CalypsoAI(url=calypso_url, token=calypso_token)
-        except Exception as e:
-            return jsonify({"error": f"F5 AI Security client init failed: {str(e)}", "configured": True}), 502
-
-    if not llm_url:
+    if not aigw_url:
         return jsonify({
-            "reply": "I'm not configured yet. Please go to **Settings > LLM Config** and enter your LLM URL and API token.",
+            "reply": "I'm not configured yet. Please go to **Settings > F5 AI Gateway** and enter the AI GW URL and your Virtual key.",
             "configured": False,
         })
 
@@ -676,48 +649,21 @@ def chat():
     messages = data.get("messages", [])
     full_messages = [{"role": "system", "content": sys_prompt}] + messages
 
-    # ── F5 AI Security: scan the user prompt BEFORE sending to the LLM ───────
-    user_prompt = ""
-    for msg in reversed(messages):
-        if msg.get("role") == "user":
-            user_prompt = msg.get("content", "")
-            break
+    # ── AI Gateway request headers ────────────────────────────────────────────
+    gw_headers = {"Content-Type": "application/json"}
+    if virtual_key:
+        gw_headers["Authorization"] = f"Bearer {virtual_key}"
 
-    if cai and user_prompt:
-        try:
-            prompt_scan    = cai.scans.scan(user_prompt)
-            prompt_data    = json.loads(prompt_scan.model_dump_json())
-            prompt_outcome = prompt_data.get("result", {}).get("outcome", "")
-            print(f"[F5 AI Security] prompt scan outcome: {prompt_outcome}")
-            if prompt_outcome != "cleared":
-                return jsonify({
-                    "reply":      "🛡️ Your message was blocked by F5 AI Security.",
-                    "blocked":    True,
-                    "configured": True,
-                })
-        except Exception as e:
-            return jsonify({"error": f"F5 AI Security prompt scan failed: {str(e)}", "configured": True}), 502
+    endpoint = _build_aigw_endpoint(aigw_url)
 
-    # ── Build LLM request headers ─────────────────────────────────────────────
-    llm_headers = {"Content-Type": "application/json"}
-    if llm_token:
-        if "openai.azure.com" in llm_url:
-            llm_headers["api-key"] = llm_token
-        else:
-            llm_headers["Authorization"] = f"Bearer {llm_token}"
+    # Dedicated session with trust_env=False: ignore any HTTP(S)_PROXY settings in the
+    # pod so the prompt goes directly from this pod to the AI Gateway.
+    gw_session = http_requests.Session()
+    gw_session.trust_env = False
 
-    # Resolve the final endpoint URL.
-    url_stripped = llm_url.rstrip("/")
-    if "chat/completions" in url_stripped:
-        endpoint = llm_url
-    elif url_stripped.endswith("/v1"):
-        endpoint = url_stripped + "/chat/completions"
-    else:
-        endpoint = url_stripped + "/v1/chat/completions"
-
-    # ── First LLM call — include all chat tools ───────────────────────────────
+    # ── First gateway call — include all chat tools ───────────────────────────
     payload = {
-        "model":       llm_model,
+        "model":       AIGW_MODEL,
         "messages":    full_messages,
         "tools":       CHAT_TOOLS,
         "tool_choice": "auto",
@@ -725,7 +671,8 @@ def chat():
     }
 
     try:
-        resp   = http_requests.post(endpoint, json=payload, headers=llm_headers, timeout=60)
+        print(f"[AI Gateway] POST {endpoint}")
+        resp   = gw_session.post(endpoint, json=payload, headers=gw_headers, timeout=60)
         resp.raise_for_status()
         result   = resp.json()
         choice   = result["choices"][0]
@@ -772,11 +719,11 @@ def chat():
                     "content":      json.dumps(tool_result),
                 })
 
-            # ── Second LLM call — produce the final natural-language reply ────
-            resp2  = http_requests.post(
+            # ── Second gateway call — produce the final natural-language reply ─
+            resp2  = gw_session.post(
                 endpoint,
-                json={"model": llm_model, "messages": full_messages, "stream": False},
-                headers=llm_headers,
+                json={"model": AIGW_MODEL, "messages": full_messages, "stream": False},
+                headers=gw_headers,
                 timeout=60,
             )
             resp2.raise_for_status()
@@ -786,16 +733,10 @@ def chat():
             # ── Standard branch: no tool call ─────────────────────────────────
             reply = asst_msg.get("content", "")
 
-        # ── F5 AI Security: scan the final reply BEFORE returning to user ─────
-        if cai:
-            blocked, err_resp = _f5_scan_reply(cai, reply)
-            if blocked:
-                return err_resp
-
         return jsonify({"reply": reply, "configured": True})
 
     except http_requests.exceptions.Timeout:
-        return jsonify({"error": "LLM request timed out", "configured": True}), 504
+        return jsonify({"error": "AI Gateway request timed out", "configured": True}), 504
     except Exception as e:
         return jsonify({"error": str(e), "configured": True}), 502
 
